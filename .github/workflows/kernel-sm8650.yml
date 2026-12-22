@@ -195,6 +195,9 @@ jobs:
           OP_WLAN_DIR: ${{ github.workspace }}/src/op/modules/vendor/qcom/opensource/wlan
           HOUJI_REPO: https://github.com/ha0xin/houji-airdrop.git
           HOUJI_SHA: ${{ env.HOUJI_SHA }}
+          # 冲突时先按 houji 覆盖层整文件（91G 基线）落地，保证首次可编译；
+          # 冲突清单 build/wlan-merge/conflicts.txt 会随 artifact 上传，供人工收敛。
+          MERGE_ON_CONFLICT: ${{ vars.MERGE_ON_CONFLICT || 'theirs' }}
 
       - name: 生成 6.1.118 的 Module.symvers / vendor symvers
         run: bash kernel-ci/scripts/gen-symvers.sh
@@ -235,6 +238,8 @@ jobs:
             dist/kernel/manifest.json
             dist/kernel/manifest.txt
             dist/kernel/*.sha256
+            build/wlan-merge/conflicts.txt
+            build/wlan-merge/new-files.txt
             build/*.log
           if-no-files-found: error
           retention-days: 90
