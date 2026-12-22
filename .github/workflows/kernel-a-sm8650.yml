@@ -141,14 +141,17 @@ jobs:
           STOCK_ABI: ${{ github.workspace }}/kernel-ci/stock/stock_abi.json
 
       - name: 准备内核构建（olddefconfig + modules_prepare）
+        env:
+          CLANG_BIN: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}/bin
         run: |
           set -e
+          export PATH="$CLANG_BIN:$PATH"
           K="$GITHUB_WORKSPACE/src/a/kernel_platform/msm-kernel"
           O="$GITHUB_WORKSPACE/build/kout"
           mkdir -p "$O"
-          # 用设备侧 pineapple_GKI.config 作为基底（92C 的 vendor fragment）
-          cp "$K/arch/arm64/configs/vendor/pineapple_GKI.config" "$O/.config"
-          cat >> "$O/.config" <<'CFG'
+          # 与 OnePlus build.config.msm.gki 一致：gki_defconfig + vendor/pineapple_GKI.config
+          # 再叠加 A 需要的配置（wonder / passthru / mac80211 minstrel）。
+          cat > "$O/.config.fragment" <<'CFG'
           CONFIG_MAC80211_RC_MINSTREL=y
           CONFIG_MAC80211_RC_DEFAULT_MINSTREL=y
           CONFIG_MAC80211_RC_DEFAULT="minstrel_ht"
@@ -157,6 +160,12 @@ jobs:
           CONFIG_WONDER_SYNA_SUPPORT=y
           CONFIG_DRIVER_PASSTHRU_MODE=y
           CFG
+          # merge_config.sh 会以 gki_defconfig 为底，合并 pineapple_GKI.config 与上面的片段
+          KCONFIG_CONFIG="$O/.config" bash "$K/scripts/kconfig/merge_config.sh" \
+            -m -O "$O" \
+            "$K/arch/arm64/configs/gki_defconfig" \
+            "$K/arch/arm64/configs/vendor/pineapple_GKI.config" \
+            "$O/.config.fragment"
           # kernel/oplus_cpu 是指向 vendor/oplus/kernel/cpu 的符号链接；CI 中确保可解析
           ls -l "$K/kernel/oplus_cpu" || true
           make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 \

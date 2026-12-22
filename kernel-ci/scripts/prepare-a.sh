@@ -6,15 +6,19 @@
 # 输入：OPAirDrop 仓库的 kernel/source（driver/ + wonder/ + provider/ + patches/）
 # 目标：OnePlusOSS 6.1.118 92C 树（vendor/qcom/opensource/wlan + vendor/oplus/kernel/wifi）
 #
-# 步骤：
-#   1. 按 source-map.json 铺 driver/ 覆盖层到 92C 路径（缺目录/缺文件只告警）
-#   2. 铺 wonder/ -> vendor/oplus/kernel/wifi/wonder，provider/ -> kernel_platform/opairshare-route-b-provider
-#   3. 铺 wondertap.h（单源三处）
-#   4. 应用编号补丁（容错）：记录 ok/skip/fail 到 build/a-prepare-report.txt
-#      - 0001 被 0003 包含 → skip；0007-candidate → skip
-#      - 0004/0012 根为 kernel_platform/msm-kernel；其余根为树根
-#      - 0011 目标是 sun_gki_peach-v2_defconfig，92C 没有 → 预期 fail（记录）
-#   5. 不删除任何文件；不因补丁失败中止（qca 后续步骤会依赖，但先记录）
+# 顺序（与 tools/kernel/apply-source.sh 一致，不可颠倒）：
+#   1. 先打编号补丁（上下文是上游原文）
+#   2. 再铺 overlay（driver/ 最终全文 + wonder/ + provider/ + wondertap.h）
+#
+# 92C 跳过项（不 rebase 补丁，改由配置片段提供等价设置）：
+#   0001  被 0003 包含
+#   0004  目标是 sun_perf.config；92C 无此文件，MAC80211_RC 由 config fragment 提供
+#   0009  92C 的 oplus_modules_variant.bzl 已是 pineapple/gki
+#   0011  目标是 sun_gki_peach-v2_defconfig；92C 用 pineapple_gki_kiwi-v2_defconfig，
+#         PASSTHRU/WONDER 由 config fragment 提供
+#   0007-session-dp-candidate  废弃候选
+#
+# 容错：补丁失败只记录、不中止（后续 qca 编译会依赖，先记录）。
 set -uo pipefail
 
 DEST="${DEST:?set DEST (tree root)}"
@@ -27,7 +31,46 @@ REPORT="$REPORT_DIR/a-prepare-report.txt"
 log() { echo "[prepare-a] $*"; }
 record() { echo "$*" | tee -a "$REPORT"; }
 
-# 1. overlay driver via source-map.json
+# 1. patches first
+PATCH_DIR="$SRC/patches"
+applied=0; failed=0; skipped=0
+for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
+    [ -e "$patch" ] || continue
+    base=$(basename "$patch")
+    case "$base" in
+        0007-session-dp-candidate.patch)
+            record "skip  $base (candidate)"
+            skipped=$((skipped + 1)); continue ;;
+        0001-wonder-sun-bazel.patch)
+            if [ -e "$PATCH_DIR/0003-stage2a-qdf-enums-policy-buildchain.patch" ]; then
+                record "skip  $base (contained in 0003)"
+                skipped=$((skipped + 1)); continue
+            fi ;;
+        0004-*)
+            record "skip  $base (92C has no sun_perf.config; MAC80211_RC set by config fragment)"
+            skipped=$((skipped + 1)); continue ;;
+        0009-*)
+            record "skip  $base (92C oplus_modules_variant.bzl is already pineapple/gki)"
+            skipped=$((skipped + 1)); continue ;;
+        0011-*)
+            record "skip  $base (92C target is pineapple_gki_kiwi-v2_defconfig; PASSTHRU/WONDER set by config fragment)"
+            skipped=$((skipped + 1)); continue ;;
+    esac
+    case "$base" in
+        0004-*|0012-*) root="$DEST/kernel_platform/msm-kernel" ;;
+        *)             root="$DEST" ;;
+    esac
+    if ( cd "$root" && git apply --whitespace=nowarn "$patch" ) >>"$REPORT_DIR/a-patch-apply.log" 2>&1; then
+        record "ok    $base  (root=${root#$DEST/})"
+        applied=$((applied + 1))
+    else
+        record "FAIL  $base  (root=${root#$DEST/})"
+        failed=$((failed + 1))
+    fi
+done
+record "patches: applied=$applied failed=$failed skipped=$skipped"
+
+# 2. overlay driver via source-map.json
 python3 - "$SRC" "$DEST" "$REPORT" <<'PY'
 import json, os, shutil, sys
 src, tree, report = sys.argv[1:4]
@@ -48,7 +91,6 @@ for key, entry in mapping.items():
         continue
     parent = os.path.dirname(target)
     if not os.path.isdir(parent):
-        # 92C 可能没有这个子目录（如 wifi3.0/monitor/1.0）
         lines.append(f'MISS_DIR {kp} (src {rel})')
         missing += 1
         continue
@@ -59,7 +101,7 @@ open(report, 'a').write('\n'.join(lines) + '\n')
 print('\n'.join(lines))
 PY
 
-# 2. wonder + provider
+# 3. wonder + provider
 WONDER_DST="$DEST/vendor/oplus/kernel/wifi/wonder"
 PROVIDER_DST="$DEST/kernel_platform/opairshare-route-b-provider"
 rm -rf "$WONDER_DST" "$PROVIDER_DST"
@@ -69,7 +111,7 @@ cp -a "$SRC/provider/." "$PROVIDER_DST/"
 record "wonder -> $WONDER_DST"
 record "provider -> $PROVIDER_DST"
 
-# 3. single-source wondertap.h
+# 4. single-source wondertap.h
 for extra in \
     "vendor/oplus/kernel/wifi/wonder/include/wonder/wondertap.h" \
     "kernel_platform/opairshare-route-b-provider/wondertap.h" \
@@ -79,46 +121,7 @@ for extra in \
 done
 record "wondertap.h materialized"
 
-# 4. patches (tolerant)
-PATCH_DIR="$SRC/patches"
-applied=0; failed=0; skipped=0
-for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
-    [ -e "$patch" ] || continue
-    base=$(basename "$patch")
-    case "$base" in
-        0007-session-dp-candidate.patch)
-            record "skip  $base (candidate)"
-            skipped=$((skipped + 1)); continue ;;
-        0001-wonder-sun-bazel.patch)
-            if [ -e "$PATCH_DIR/0003-stage2a-qdf-enums-policy-buildchain.patch" ]; then
-                record "skip  $base (contained in 0003)"
-                skipped=$((skipped + 1)); continue
-            fi ;;
-    esac
-    case "$base" in
-        0004-*|0012-*) root="$DEST/kernel_platform/msm-kernel" ;;
-        *)             root="$DEST" ;;
-    esac
-    # 0011 目标配置在 92C 不存在：直接记录为 N/A，不尝试
-    if [ "$base" = "0011-passthru-defconfig.patch" ]; then
-        if [ -e "$root/vendor/qcom/opensource/wlan/qcacld-3.0/configs/sun_gki_peach-v2_defconfig" ]; then
-            : # fallthrough
-        else
-            record "skip  $base (92C has no sun_gki_peach-v2_defconfig)"
-            skipped=$((skipped + 1)); continue
-        fi
-    fi
-    if ( cd "$root" && git apply --whitespace=nowarn "$patch" ) >>"$REPORT_DIR/a-patch-apply.log" 2>&1; then
-        record "ok    $base  (root=${root#$DEST/})"
-        applied=$((applied + 1))
-    else
-        record "FAIL  $base  (root=${root#$DEST/})"
-        failed=$((failed + 1))
-    fi
-done
-record "patches: applied=$applied failed=$failed skipped=$skipped"
-
-# 5. 验证关键 marker（仅告警）
+# 5. verify markers (warn only)
 for pair in \
     "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_data.c:wma_opairshare_pas_mgmt.h" \
     "vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/qdf_nbuf.c:qdf_nbuf_get_radiotap_len" \
@@ -131,5 +134,5 @@ for pair in \
     fi
 done
 
-record "PREPARE_A_DONE applied=$applied failed=$failed skipped=$skipped"
+record "PREPARE_A_DONE applied=$applied failed=$failed skipped=$skipped (patches-first, overlay-second)"
 exit 0
