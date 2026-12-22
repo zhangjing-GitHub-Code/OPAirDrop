@@ -17,7 +17,6 @@ CLANG_BIN="${CLANG_BIN:?set CLANG_BIN}"
 OUT_DIR="${OUT_DIR:-$PWD/dist/kernel-a}"
 WORK="${WORK:-$PWD/build/modules-a}"
 JOBS="${JOBS:-$(nproc)}"
-KERNELRELEASE="${KERNELRELEASE:-6.1.118-android14-11-o-g883db3a6915f}"
 REPORT_DIR="${REPORT_DIR:-$PWD/build}"
 mkdir -p "$OUT_DIR" "$WORK" "$REPORT_DIR"
 
@@ -27,7 +26,7 @@ mkdir -p "$TMPDIR"
 
 COMMON_MAKE=(
     "ARCH=arm64" "LLVM=1" "LLVM_IAS=1"
-    "KERNELRELEASE=$KERNELRELEASE"
+    "BRANCH=android14-6.1" "KMI_GENERATION=11"
     "PAHOLE=$(command -v pahole || true)"
     "LD=ld.lld"
 )

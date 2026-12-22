@@ -168,10 +168,16 @@ jobs:
             "$O/.config.fragment"
           # kernel/oplus_cpu 是指向 vendor/oplus/kernel/cpu 的符号链接；CI 中确保可解析
           ls -l "$K/kernel/oplus_cpu" || true
+          # KMI 段：OnePlus 的 build.config.constants 给 BRANCH=android14-6.1，
+          # build.config.common 给 KMI_GENERATION=11；scripts/setlocalversion 用它们
+          # 生成 -android14-11，再追加 -g<git sha>。不传这两个变量时只有 -g<sha>。
           make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            BRANCH=android14-6.1 KMI_GENERATION=11 \
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
             olddefconfig
-          make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" modules_prepare
+          make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" \
+            BRANCH=android14-6.1 KMI_GENERATION=11 modules_prepare
+          echo "generated release: $(cat "$O/include/config/kernel.release")"
 
       - name: 构建 wonder + provider
         run: bash kernel-ci/scripts/build-a.sh
