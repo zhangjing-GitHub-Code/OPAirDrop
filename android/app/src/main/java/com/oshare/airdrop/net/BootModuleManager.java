@@ -46,7 +46,16 @@ public final class BootModuleManager {
     public static final String MODULE_ID = "opairdrop_boot";
     public static final String MODULE_DIR = "/data/adb/modules/" + MODULE_ID;
     private static final String PAYLOAD_DIR = MODULE_DIR + "/payload";
-    private static final Pattern KERNEL_PATTERN = Pattern.compile("^6\\.6\\.\\d+-android15(?:[-.].*)?$");
+    private static final Pattern KERNEL_PATTERN_SM8750 =
+            Pattern.compile("^6\\.6\\.\\d+-android15(?:[-.].*)?$");
+    private static final Pattern KERNEL_PATTERN_SM8650 =
+            Pattern.compile("^6\\.1\\.\\d+-android14(?:[-.].*)?$");
+    /**
+     * Phase 1 of the sm8650 branch only recognizes SM8650 / pineapple / 6.1 / WCN7850;
+     * this build still ships the SM8750 peach payload.  Keep this false until the
+     * kiwi_v2 payload, CRC list and awdl-stack profile are actually present.
+     */
+    static final boolean SM8650_PAYLOAD_READY = false;
     private static final AtomicBoolean ADOPT_IN_FLIGHT = new AtomicBoolean(false);
     private static final AtomicBoolean SYNC_IN_FLIGHT = new AtomicBoolean(false);
     private static final CopyOnWriteArrayList<Runnable> RECEIPT_LISTENERS = new CopyOnWriteArrayList<>();
@@ -114,11 +123,26 @@ public final class BootModuleManager {
         public final boolean platformOk;
         public final boolean kernelOk;
         public final boolean wifiChipOk;
+        /**
+         * Whether the bundled kernel payload matches the recognized platform.
+         * SM8650 / kiwi_v2 is recognized in Phase 1, but this branch still ships
+         * the SM8750 peach payload; it must stay false until kiwi payload exists.
+         */
+        public final boolean payloadReady;
 
         public CheckResult(boolean rootGranted, Mode mode, String rootManagerHint,
                            String platform, String socModel, String kernelRelease,
                            String wifiChipDetail, boolean platformOk, boolean kernelOk,
                            boolean wifiChipOk) {
+            this(rootGranted, mode, rootManagerHint, platform, socModel, kernelRelease,
+                    wifiChipDetail, platformOk, kernelOk, wifiChipOk,
+                    !isSm8650Platform(platform, "", socModel));
+        }
+
+        public CheckResult(boolean rootGranted, Mode mode, String rootManagerHint,
+                           String platform, String socModel, String kernelRelease,
+                           String wifiChipDetail, boolean platformOk, boolean kernelOk,
+                           boolean wifiChipOk, boolean payloadReady) {
             this.rootGranted = rootGranted;
             this.mode = mode;
             this.rootManagerHint = rootManagerHint;
@@ -129,10 +153,11 @@ public final class BootModuleManager {
             this.platformOk = platformOk;
             this.kernelOk = kernelOk;
             this.wifiChipOk = wifiChipOk;
+            this.payloadReady = payloadReady;
         }
 
         public boolean eligible() {
-            return rootGranted && platformOk && kernelOk && wifiChipOk;
+            return rootGranted && platformOk && kernelOk && wifiChipOk && payloadReady;
         }
 
         /** 面向用户的多行校验失败说明。 */
@@ -149,32 +174,40 @@ public final class BootModuleManager {
             if (!platformOk) {
                 String actual = !socModel.isEmpty() ? socModel : (platform.isEmpty() ? "unknown" : platform);
                 reasons.add(L10n.fmt(
-                        "• 处理器平台不匹配：需要 SM8750 / sun，当前为 %s",
-                        "• 處理器平台不符：需要 SM8750 / sun，目前為 %s",
-                        "• Unsupported SoC: requires SM8750 / sun, got %s",
-                        "• 非対応 SoC：SM8750 / sun が必要です（現在：%s）",
-                        "• 지원되지 않는 SoC: SM8750 / sun 필요(현재: %s)",
+                        "• 处理器平台不匹配：需要 SM8750 / sun 或 SM8650 / pineapple，当前为 %s",
+                        "• 處理器平台不符：需要 SM8750 / sun 或 SM8650 / pineapple，目前為 %s",
+                        "• Unsupported SoC: requires SM8750 / sun or SM8650 / pineapple, got %s",
+                        "• 非対応 SoC：SM8750 / sun または SM8650 / pineapple が必要です（現在：%s）",
+                        "• 지원되지 않는 SoC: SM8750 / sun 또는 SM8650 / pineapple 필요(현재: %s)",
                         actual));
             }
             if (!kernelOk) {
                 String actual = kernelRelease.isEmpty() ? "unknown" : kernelRelease;
                 reasons.add(L10n.fmt(
-                        "• 内核版本不匹配：需要 6.6.x-android15，当前为 %s",
-                        "• 核心版本不符：需要 6.6.x-android15，目前為 %s",
-                        "• Unsupported kernel: requires 6.6.x-android15, got %s",
-                        "• 非対応カーネル：6.6.x-android15 が必要です（現在：%s）",
-                        "• 지원되지 않는 커널: 6.6.x-android15 필요(현재: %s)",
+                        "• 内核版本不匹配：需要 6.6.x-android15 或 6.1.x-android14，当前为 %s",
+                        "• 核心版本不符：需要 6.6.x-android15 或 6.1.x-android14，目前為 %s",
+                        "• Unsupported kernel: requires 6.6.x-android15 or 6.1.x-android14, got %s",
+                        "• 非対応カーネル：6.6.x-android15 または 6.1.x-android14 が必要です（現在：%s）",
+                        "• 지원되지 않는 커널: 6.6.x-android15 또는 6.1.x-android14 필요(현재: %s)",
                         actual));
             }
             if (!wifiChipOk) {
                 String actual = wifiChipDetail.isEmpty() ? "unknown" : wifiChipDetail;
                 reasons.add(L10n.fmt(
-                        "• Wi-Fi 芯片不匹配：需要 WCN7861 (peach_v2)，当前为 %s",
-                        "• Wi-Fi 晶片不符：需要 WCN7861 (peach_v2)，目前為 %s",
-                        "• Unsupported Wi-Fi chip: requires WCN7861 (peach_v2), got %s",
-                        "• 非対応 Wi-Fi チップ：WCN7861 (peach_v2) が必要です（現在：%s）",
-                        "• 지원되지 않는 Wi-Fi 칩: WCN7861 (peach_v2) 필요(현재: %s)",
+                        "• Wi-Fi 芯片不匹配：需要 WCN7861 (peach_v2) 或 WCN7850/7851 (kiwi_v2)，当前为 %s",
+                        "• Wi-Fi 晶片不符：需要 WCN7861 (peach_v2) 或 WCN7850/7851 (kiwi_v2)，目前為 %s",
+                        "• Unsupported Wi-Fi chip: requires WCN7861 (peach_v2) or WCN7850/7851 (kiwi_v2), got %s",
+                        "• 非対応 Wi-Fi チップ：WCN7861 (peach_v2) または WCN7850/7851 (kiwi_v2) が必要です（現在：%s）",
+                        "• 지원되지 않는 Wi-Fi 칩: WCN7861 (peach_v2) 또는 WCN7850/7851 (kiwi_v2) 필요(현재: %s)",
                         actual));
+            }
+            if (!payloadReady) {
+                reasons.add(L10n.tr(
+                        "• 该平台的内核载荷尚未就绪（Phase 1 仅识别，不含 kiwi_v2 载荷），已阻止开启",
+                        "• 此平台的內核載荷尚未就緒（Phase 1 僅識別，不含 kiwi_v2 載荷），已阻止開啟",
+                        "• Kernel payload for this platform is not ready yet (Phase 1 only recognizes SM8650; no kiwi_v2 payload is bundled); enabling is blocked",
+                        "• このプラットフォームのカーネルペイロードは未準備です（Phase 1 は SM8650 の認識のみで kiwi_v2 ペイロードは未同梱）。有効化を中止しました",
+                        "• 이 플랫폼의 커널 페이로드가 아직 준비되지 않았습니다(Phase 1은 SM8650 인식만 지원하며 kiwi_v2 페이로드가 없음). 활성화를 차단했습니다"));
             }
             StringBuilder sb = new StringBuilder();
             sb.append(L10n.tr(
@@ -206,31 +239,65 @@ public final class BootModuleManager {
         }
     }
 
-    /** 校验处理器是否为 SM8750 / sun。 */
+    /** 校验处理器是否为 SM8750 / sun 或 SM8650 / pineapple。 */
     static boolean isSupportedPlatform(String platform, String socName, String socModel) {
         String p = norm(platform);
         String sn = norm(socName);
         String sm = norm(socModel);
-        return "sun".equals(p) || "sun".equals(sn) || "sm8750".equals(sm) || sm.startsWith("sm8750");
+        return "sun".equals(p) || "sun".equals(sn) || "sm8750".equals(sm) || sm.startsWith("sm8750")
+                || "pineapple".equals(p) || "pineapple".equals(sn)
+                || "sm8650".equals(sm) || sm.startsWith("sm8650");
     }
 
-    /** 校验内核版本是否满足 6.6.x-android15。 */
+    /** 校验内核版本是否满足 SM8750 的 6.6.x-android15 或 SM8650 的 6.1.x-android14。 */
     static boolean isSupportedKernel(String unameRelease) {
         if (unameRelease == null) {
             return false;
         }
-        return KERNEL_PATTERN.matcher(unameRelease.trim()).matches();
+        String release = unameRelease.trim();
+        return KERNEL_PATTERN_SM8750.matcher(release).matches()
+                || KERNEL_PATTERN_SM8650.matcher(release).matches();
     }
 
-    /**
-     * 校验 Wi-Fi 芯片是否为 WCN7861（Qualcomm PCI 0x17cb:0x110e，或 cnss-peach 平台设备 +
-     * 原厂 qca_cld3_peach_v2.ko 存在）。
-     */
+    /** 平台与 KMI 必须成对：sun/SM8750 配 6.6.x-android15，pineapple/SM8650 配 6.1.x-android14。 */
+    static boolean isKernelForPlatform(boolean sm8650, String unameRelease) {
+        if (unameRelease == null) {
+            return false;
+        }
+        String release = unameRelease.trim();
+        return sm8650
+                ? KERNEL_PATTERN_SM8650.matcher(release).matches()
+                : KERNEL_PATTERN_SM8750.matcher(release).matches();
+    }
+
+    /** 校验 Wi-Fi 芯片是否为 WCN7861（Qualcomm PCI 0x17cb:0x110e，或 cnss-peach 平台设备 +
+     * 原厂 qca_cld3_peach_v2.ko 存在）。 */
     static boolean isSupportedWifiChip(boolean pciWcn7861, boolean cnssPeachNode, boolean stockPeachV2Ko) {
         if (pciWcn7861) {
             return true;
         }
         return cnssPeachNode && stockPeachV2Ko;
+    }
+
+    /**
+     * 校验 Wi-Fi 芯片是否为 WCN7850/7851（Qualcomm PCI 0x17cb:0x1107，或 cnss-kiwi 平台设备 +
+     * 原厂 qca_cld3_kiwi_v2.ko 存在）。Phase 1 仅识别，载荷就绪检查另行 gate。
+     */
+    static boolean isSupportedKiwiWifiChip(boolean pciWcn7850, boolean cnssKiwiNode,
+                                           boolean stockKiwiV2Ko) {
+        if (pciWcn7850) {
+            return true;
+        }
+        return cnssKiwiNode && stockKiwiV2Ko;
+    }
+
+    /** 识别到的平台是否属于 SM8650 / pineapple / WCN7850（kiwi_v2）。 */
+    static boolean isSm8650Platform(String platform, String socName, String socModel) {
+        String p = norm(platform);
+        String sn = norm(socName);
+        String sm = norm(socModel);
+        return "pineapple".equals(p) || "pineapple".equals(sn)
+                || "sm8650".equals(sm) || sm.startsWith("sm8650");
     }
 
     private static String norm(String s) {
@@ -247,24 +314,35 @@ public final class BootModuleManager {
                 + "echo SOC_NAME=$(getprop ro.vendor.qti.soc_name)\n"
                 + "echo SOC_MODEL=$(getprop ro.soc.model)\n"
                 + "echo UNAME=$(uname -r)\n"
-                + "PCI_HIT=0\n"
+                + "PCI_WCN7861=0\n"
+                + "PCI_WCN7850=0\n"
                 + "PCI_DESC=\n"
                 + "for p in /sys/bus/pci/devices/*; do\n"
                 + "  [ -f \"$p/vendor\" ] && [ -f \"$p/device\" ] || continue\n"
                 + "  v=$(cat \"$p/vendor\" 2>/dev/null)\n"
                 + "  d=$(cat \"$p/device\" 2>/dev/null)\n"
                 + "  if [ \"$v\" = \"0x17cb\" ] && [ \"$d\" = \"0x110e\" ]; then\n"
-                + "    PCI_HIT=1; PCI_DESC=\"WCN7861 ($v:$d)\"; break\n"
+                + "    PCI_WCN7861=1; PCI_DESC=\"WCN7861 ($v:$d)\"; break\n"
+                + "  fi\n"
+                + "  if [ \"$v\" = \"0x17cb\" ] && [ \"$d\" = \"0x1107\" ]; then\n"
+                + "    PCI_WCN7850=1; PCI_DESC=\"WCN7850/7851 ($v:$d)\"; break\n"
                 + "  fi\n"
                 + "done\n"
-                + "echo PCI_WCN7861=$PCI_HIT\n"
+                + "echo PCI_WCN7861=$PCI_WCN7861\n"
+                + "echo PCI_WCN7850=$PCI_WCN7850\n"
                 + "PEACH_NODE=0\n"
                 + "ls -d /sys/bus/platform/devices/*cnss-peach* >/dev/null 2>&1 && PEACH_NODE=1\n"
                 + "echo CNSS_PEACH=$PEACH_NODE\n"
-                + "STOCK_KO=0\n"
-                + "if [ -f /vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko ] || [ -f /vendor/lib/modules/qca_cld3_peach_v2.ko ]; then STOCK_KO=1; fi\n"
-                + "echo STOCK_PEACH_V2=$STOCK_KO\n"
-                + "echo WIFI_DESC=${PCI_DESC:-cnss_peach=$PEACH_NODE,stock_ko=$STOCK_KO}\n"
+                + "KIWI_NODE=0\n"
+                + "ls -d /sys/bus/platform/devices/*cnss-kiwi* >/dev/null 2>&1 && KIWI_NODE=1\n"
+                + "echo CNSS_KIWI=$KIWI_NODE\n"
+                + "STOCK_PEACH=0\n"
+                + "if [ -f /vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko ] || [ -f /vendor/lib/modules/qca_cld3_peach_v2.ko ]; then STOCK_PEACH=1; fi\n"
+                + "echo STOCK_PEACH_V2=$STOCK_PEACH\n"
+                + "STOCK_KIWI=0\n"
+                + "if [ -f /vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko ] || [ -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]; then STOCK_KIWI=1; fi\n"
+                + "echo STOCK_KIWI_V2=$STOCK_KIWI\n"
+                + "echo WIFI_DESC=${PCI_DESC:-cnss_peach=$PEACH_NODE,stock_peach=$STOCK_PEACH,cnss_kiwi=$KIWI_NODE,stock_kiwi=$STOCK_KIWI}\n"
                 + "MGR=\n"
                 + "if [ -d /data/adb/modules ]; then\n"
                 + "  if [ -x /data/adb/apd ] || [ -d /data/adb/ap ]; then MGR=APatch\n"
@@ -285,8 +363,11 @@ public final class BootModuleManager {
         String socModel = "";
         String uname = "";
         boolean pciWcn7861 = false;
+        boolean pciWcn7850 = false;
         boolean cnssPeach = false;
         boolean stockPeachV2 = false;
+        boolean cnssKiwi = false;
+        boolean stockKiwiV2 = false;
         String wifiDesc = "";
         String rootMgr = "";
         for (String raw : res.output.split("\n")) {
@@ -316,11 +397,20 @@ public final class BootModuleManager {
                 case "PCI_WCN7861":
                     pciWcn7861 = "1".equals(v);
                     break;
+                case "PCI_WCN7850":
+                    pciWcn7850 = "1".equals(v);
+                    break;
                 case "CNSS_PEACH":
                     cnssPeach = "1".equals(v);
                     break;
                 case "STOCK_PEACH_V2":
                     stockPeachV2 = "1".equals(v);
+                    break;
+                case "CNSS_KIWI":
+                    cnssKiwi = "1".equals(v);
+                    break;
+                case "STOCK_KIWI_V2":
+                    stockKiwiV2 = "1".equals(v);
                     break;
                 case "WIFI_DESC":
                     wifiDesc = v;
@@ -336,10 +426,17 @@ public final class BootModuleManager {
             return new CheckResult(false, Mode.NO_ROOT, "", platform, socModel, uname, wifiDesc, false, false, false);
         }
         boolean platformOk = isSupportedPlatform(platform, socName, socModel);
-        boolean kernelOk = isSupportedKernel(uname);
-        boolean wifiOk = isSupportedWifiChip(pciWcn7861, cnssPeach, stockPeachV2);
+        boolean sm8650 = isSm8650Platform(platform, socName, socModel);
+        boolean kernelOk = isKernelForPlatform(sm8650, uname);
+        boolean wifiOk = sm8650
+                ? isSupportedKiwiWifiChip(pciWcn7850, cnssKiwi, stockKiwiV2)
+                : isSupportedWifiChip(pciWcn7861, cnssPeach, stockPeachV2);
+        // Phase 1: this branch still bundles only the SM8750 peach payload.  SM8650 is
+        // recognized, but must not pass the gate until kiwi_v2 payload is present.
+        boolean payloadOk = !sm8650 || SM8650_PAYLOAD_READY;
         Mode mode = rootMgr.isEmpty() ? Mode.JOB_FALLBACK : Mode.MODULE;
-        return new CheckResult(true, mode, rootMgr, platform, socModel, uname, wifiDesc, platformOk, kernelOk, wifiOk);
+        return new CheckResult(true, mode, rootMgr, platform, socModel, uname, wifiDesc,
+                platformOk, kernelOk, wifiOk, payloadOk);
     }
 
     /**
@@ -403,6 +500,12 @@ public final class BootModuleManager {
     public static void syncIfNeededAsync(Context context) {
         Context app = context.getApplicationContext();
         if (!BootDriver.enabled(app)) {
+            return;
+        }
+        if (KoCrcSync.isSm8650Runtime()) {
+            // Phase 1 fail-closed: a stale SM8750 boot module or job setting must not
+            // re-deploy the peach payload on an SM8650 device.
+            Log.i(TAG, "boot-module| SM8650 payload not ready; skipping module sync (no kiwi_v2 payload)");
             return;
         }
         if (!BootDriver.isModuleMode(app)) {
@@ -657,10 +760,15 @@ public final class BootModuleManager {
     }
 
     private static String installOrSyncModule(Context app) {
+        if (KoCrcSync.isSm8650Runtime()) {
+            return "SM8650 payload not ready: this branch bundles no kiwi_v2 payload";
+        }
         File local = DriverSetup.dir(app);
         try {
             DriverSetup.unpack(app, local);
-            KoCrcSync.syncIfNeeded(app, local, DriverSetup.bundledQcaSha(app));
+            if (!KoCrcSync.isSm8650Runtime()) {
+                KoCrcSync.syncIfNeeded(app, local, DriverSetup.bundledQcaSha(app));
+            }
             // DriverSetup.unpack 已同步落盘 SHA256SUMS，这里兜底确保清单文件存在。
             File manifestFile = new File(local, "SHA256SUMS");
             if (!manifestFile.isFile()) {
@@ -727,7 +835,7 @@ public final class BootModuleManager {
                 + "version=v" + BuildConfig.VERSION_NAME + "\n"
                 + "versionCode=" + BuildConfig.VERSION_CODE + "\n"
                 + "author=いいの\n"
-                + "description=Zero-mount early boot driver loader for OPAirDrop (strict SM8750 + 6.6-android15 + WCN7861 guard; auto-disables on mismatch or app uninstall).";
+                + "description=Zero-mount early boot driver loader for OPAirDrop (strict SM8750 + 6.6-android15 + WCN7861 or SM8650 + 6.1-android14 + WCN7850/7851 guard; auto-disables on mismatch or app uninstall; Phase 1 sm8650 branch only recognizes SM8650 and bundles no kiwi_v2 payload).";
     }
 
     static String buildServiceScript(String packageName) {
@@ -762,27 +870,44 @@ public final class BootModuleManager {
                 + "SOC=$(getprop ro.soc.model)\n"
                 + "UNAME=$(uname -r)\n"
                 + "PLAT_OK=0\n"
+                + "SM8650=0\n"
                 + "case \"$PLAT:$SOC\" in\n"
                 + "  sun:*|*:SM8750*|*:sm8750*) PLAT_OK=1 ;;\n"
+                + "  pineapple:*|*:SM8650*|*:sm8650*) PLAT_OK=1; SM8650=1 ;;\n"
                 + "esac\n"
                 + "KERN_OK=0\n"
                 + "case \"$UNAME\" in\n"
-                + "  6.6.*-android15*) KERN_OK=1 ;;\n"
+                + "  6.6.*-android15*) [ \"$SM8650\" = 0 ] && KERN_OK=1 ;;\n"
+                + "  6.1.*-android14*) [ \"$SM8650\" = 1 ] && KERN_OK=1 ;;\n"
                 + "esac\n"
                 + "WIFI_OK=0\n"
                 + "for p in /sys/bus/pci/devices/*; do\n"
                 + "  [ -f \"$p/vendor\" ] && [ -f \"$p/device\" ] || continue\n"
-                + "  if [ \"$(cat \"$p/vendor\" 2>/dev/null)\" = \"0x17cb\" ] && [ \"$(cat \"$p/device\" 2>/dev/null)\" = \"0x110e\" ]; then\n"
+                + "  _v=$(cat \"$p/vendor\" 2>/dev/null); _d=$(cat \"$p/device\" 2>/dev/null)\n"
+                + "  if [ \"$_v\" = \"0x17cb\" ] && [ \"$_d\" = \"0x110e\" ]; then\n"
+                + "    WIFI_OK=1; break\n"
+                + "  fi\n"
+                + "  if [ \"$SM8650\" = 1 ] && [ \"$_v\" = \"0x17cb\" ] && [ \"$_d\" = \"0x1107\" ]; then\n"
                 + "    WIFI_OK=1; break\n"
                 + "  fi\n"
                 + "done\n"
-                + "if [ \"$WIFI_OK\" = 0 ] && ls -d /sys/bus/platform/devices/*cnss-peach* >/dev/null 2>&1; then\n"
+                + "if [ \"$WIFI_OK\" = 0 ] && [ \"$SM8650\" = 0 ] && ls -d /sys/bus/platform/devices/*cnss-peach* >/dev/null 2>&1; then\n"
                 + "  if [ -f /vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko ] || [ -f /vendor/lib/modules/qca_cld3_peach_v2.ko ]; then\n"
                 + "    WIFI_OK=1\n"
                 + "  fi\n"
                 + "fi\n"
-                + "if [ \"$PLAT_OK\" != 1 ] || [ \"$KERN_OK\" != 1 ] || [ \"$WIFI_OK\" != 1 ]; then\n"
-                + "  log \"guard mismatch plat=$PLAT/$SOC($PLAT_OK) uname=$UNAME($KERN_OK) wifi=$WIFI_OK; disabling module\"\n"
+                + "if [ \"$WIFI_OK\" = 0 ] && [ \"$SM8650\" = 1 ] && ls -d /sys/bus/platform/devices/*cnss-kiwi* >/dev/null 2>&1; then\n"
+                + "  if [ -f /vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko ] || [ -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]; then\n"
+                + "    WIFI_OK=1\n"
+                + "  fi\n"
+                + "fi\n"
+                + "PAYLOAD_OK=1\n"
+                + "if [ \"$SM8650\" = 1 ]; then\n"
+                + "  # Phase 1 must never load the SM8750 peach payload on SM8650.\n"
+                + "  [ -f \"$PAY/qca_cld3_kiwi_v2.ko\" ] || PAYLOAD_OK=0\n"
+                + "fi\n"
+                + "if [ \"$PLAT_OK\" != 1 ] || [ \"$KERN_OK\" != 1 ] || [ \"$WIFI_OK\" != 1 ] || [ \"$PAYLOAD_OK\" != 1 ]; then\n"
+                + "  log \"guard mismatch plat=$PLAT/$SOC($PLAT_OK) uname=$UNAME($KERN_OK) wifi=$WIFI_OK payload=$PAYLOAD_OK; disabling module\"\n"
                 + "  touch \"$MODDIR/disable\"\n"
                 + "  exit 0\n"
                 + "fi\n"

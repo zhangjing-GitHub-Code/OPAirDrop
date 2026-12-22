@@ -447,11 +447,11 @@ public final class StackState {
                             "현재 커널 버전은 지원되지 않습니다(KMI 불일치)");
                 case 22:
                     return L10n.fmt(
-                            "%s，目前仅支持骁龙 8 至尊版 + WCN7861",
-                            "%s，目前僅支援 Snapdragon 8 Elite + WCN7861",
-                            "%s; currently only Snapdragon 8 Elite + WCN7861 is supported",
-                            "%s（現在は Snapdragon 8 Elite + WCN7861 のみ対応）",
-                            "%s (현재 Snapdragon 8 Elite + WCN7861만 지원)",
+                            "%s，目前仅支持骁龙 8 至尊版 + WCN7861，或骁龙 8 Gen 3 + WCN7850/7851（SM8650 Phase 1 仅识别，未含 kiwi 内核载荷）",
+                            "%s，目前僅支援 Snapdragon 8 Elite + WCN7861，或 Snapdragon 8 Gen 3 + WCN7850/7851（SM8650 Phase 1 僅識別，未含 kiwi 核心載荷）",
+                            "%s; currently only Snapdragon 8 Elite + WCN7861 or Snapdragon 8 Gen 3 + WCN7850/7851 is supported (SM8650 Phase 1 recognizes the platform only; no kiwi kernel payload is bundled)",
+                            "%s（現在は Snapdragon 8 Elite + WCN7861 または Snapdragon 8 Gen 3 + WCN7850/7851 のみ対応。SM8650 Phase 1 は認識のみで kiwi カーネルペイロード未同梱）",
+                            "%s (현재 Snapdragon 8 Elite + WCN7861 또는 Snapdragon 8 Gen 3 + WCN7850/7851만 지원. SM8650 Phase 1은 인식만 지원하며 kiwi 커널 페이로드가 없음)",
                             preflightNotice());
                 case 24: {
                     String mods = extractConflictingModules(detail());
@@ -532,6 +532,14 @@ public final class StackState {
                         "현재 기기 플랫폼 또는 Wi-Fi 칩은 지원되지 않습니다");
             }
             String lower = detail.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("payload not ready")) {
+                return L10n.tr(
+                        "SM8650 平台已被识别，但本版（Phase 1）尚未包含 kiwi_v2 内核载荷，已拒绝安装驱动",
+                        "SM8650 平台已被識別，但本版（Phase 1）尚未包含 kiwi_v2 核心載荷，已拒絕安裝驅動",
+                        "SM8650 is recognized, but this build (Phase 1) does not include the kiwi_v2 kernel payload yet; driver installation was refused",
+                        "SM8650 は認識されていますが、このビルド（Phase 1）には kiwi_v2 カーネルペイロードがまだ含まれていません。ドライバのインストールを拒否しました",
+                        "SM8650은 인식되었지만 이 빌드(Phase 1)에는 아직 kiwi_v2 커널 페이로드가 포함되어 있지 않습니다. 드라이버 설치를 거부했습니다");
+            }
             if (lower.contains("unsupported platform")) {
                 String plat = extractPlatform(detail);
                 String friendly = friendlyPlatform(plat);
@@ -957,11 +965,11 @@ public final class StackState {
                             "(rc=21: 드라이버가 현재 커널 버전과 일치하지 않습니다)");
                 case 22:
                     return L10n.tr(
-                            "（rc=22：当前设备平台或 Wi-Fi 芯片不兼容，仅支持 SM8750 + WCN7861）",
-                            "（rc=22：目前裝置平台或 Wi-Fi 晶片不相容，僅支援 SM8750 + WCN7861）",
-                            " (rc=22: incompatible platform or Wi-Fi chip; only SM8750 + WCN7861 is supported)",
-                            "（rc=22：非対応のプラットフォームまたは Wi-Fi チップです。SM8750 + WCN7861 のみ対応）",
-                            "(rc=22: 호환되지 않는 플랫폼 또는 Wi-Fi 칩입니다. SM8750 + WCN7861만 지원)");
+                            "（rc=22：当前设备平台或 Wi-Fi 芯片不兼容，支持 SM8750 + WCN7861；SM8650 + WCN7850/7851 在 Phase 1 仅识别、未含 kiwi 内核载荷）",
+                            "（rc=22：目前裝置平台或 Wi-Fi 晶片不相容，支援 SM8750 + WCN7861；SM8650 + WCN7850/7851 在 Phase 1 僅識別、未含 kiwi 核心載荷）",
+                            " (rc=22: incompatible platform or Wi-Fi chip; SM8750 + WCN7861 is supported; SM8650 + WCN7850/7851 is recognized only in Phase 1, with no kiwi kernel payload bundled)",
+                            "（rc=22：非対応のプラットフォームまたは Wi-Fi チップです。SM8750 + WCN7861 に対応。SM8650 + WCN7850/7851 は Phase 1 では認識のみで kiwi カーネルペイロード未同梱）",
+                            "(rc=22: 호환되지 않는 플랫폼 또는 Wi-Fi 칩입니다. SM8750 + WCN7861 지원. SM8650 + WCN7850/7851은 Phase 1에서 인식만 지원하며 kiwi 커널 페이로드가 없음)");
                 case 24:
                     return L10n.tr(
                             "（rc=24：检测到冲突的 Root 模块挂载了同名 Wi-Fi/wonder 驱动，请先禁用或卸载并重启）",

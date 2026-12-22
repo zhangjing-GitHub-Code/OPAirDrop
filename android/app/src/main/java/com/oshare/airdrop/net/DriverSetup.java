@@ -279,6 +279,19 @@ public final class DriverSetup {
         try {
             // 临时 root 可能在冷启动后手动重新注入，每次装驱动前清除旧的 su 路径缓存重新探测。
             Su.resetSuCache();
+            boolean sm8650Runtime = KoCrcSync.isSm8650Runtime();
+            if (sm8650Runtime) {
+                // Phase 1 sm8650 branch still ships the SM8750 peach payload.  Fail closed
+                // before unpacking or running awdl-stack.sh, so it can never reach rmmod/insmod.
+                answered = true;
+                return new Result(-1, new ArrayList<>(), StackState.read(context.getFilesDir()),
+                        L10n.tr(
+                                "当前为 SM8650 / 6.1-android14，本版（Phase 1）仅识别该平台，尚未包含 kiwi_v2 内核载荷，已拒绝安装驱动",
+                                "目前為 SM8650 / 6.1-android14，本版（Phase 1）僅識別該平台，尚未包含 kiwi_v2 核心載荷，已拒絕安裝驅動",
+                                "This build (Phase 1) recognizes SM8650 / 6.1-android14 but does not include the kiwi_v2 kernel payload yet; driver installation was refused",
+                                "このビルド（Phase 1）は SM8650 / 6.1-android14 を認識しますが、kiwi_v2 カーネルペイロードをまだ含んでいません。ドライバのインストールを拒否しました",
+                                "이 빌드(Phase 1)는 SM8650 / 6.1-android14를 인식하지만 아직 kiwi_v2 커널 페이로드를 포함하지 않습니다. 드라이버 설치를 거부했습니다"));
+            }
             File local = dir(context);
             try {
                 unpack(context, local);
@@ -291,7 +304,9 @@ public final class DriverSetup {
                 return new Result(-1, new ArrayList<>(), StackState.read(context.getFilesDir()),
                         L10n.fmt("解包失败：%s", "解壓失敗：%s", "Unpack failed: %s", "展開に失敗しました：%s", "압축 해제 실패: %s", detail));
             }
-            KoCrcSync.syncIfNeeded(context, local, bundledQcaSha(context));
+            if (!sm8650Runtime) {
+                KoCrcSync.syncIfNeeded(context, local, bundledQcaSha(context));
+            }
             Result result = run("boot " + quote(name), context);
             answered = result.code() != STILL_RUNNING;
             if (result.code() == 0) {
@@ -732,7 +747,7 @@ public final class DriverSetup {
         sb.append("  fi\n");
         if (cleanupLegacyPayload) {
             sb.append("  rm -rf \"$L/state\" \"$L/awdl-stack.sh\" \"$L/awdld\" \"$L/wonder-ven\" ")
-                    .append("\"$L/SHA256SUMS\" \"$L/link-freq\" \"$L/qca_cld3_peach_v2.ko\" ")
+                    .append("\"$L/SHA256SUMS\" \"$L/link-freq\" \"$L/qca_cld3_peach_v2.ko\" \"$L/qca_cld3_kiwi_v2.ko\" ")
                     .append("\"$L/mac80211.ko\" \"$L/opairshare_wonder_provider.ko\" \"$L/wonder.ko\" 2>/dev/null || true\n");
             sb.append("  rmdir \"$L\" 2>/dev/null || true\n");
         }

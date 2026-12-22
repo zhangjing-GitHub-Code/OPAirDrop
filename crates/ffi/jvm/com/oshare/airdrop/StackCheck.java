@@ -349,18 +349,29 @@ public final class StackCheck {
 
         StackState.State socKnown = StackState.parse(
                 "stack failed boot=a1b2c3d4 rc=22 stage=preflight"
-                        + " detail=unsupported platform: pineapple (expected sun / SM8750)",
+                        + " detail=unsupported platform: kalama (expected sun / SM8750 or SM8650)",
                 "a1b2c3d4");
         check("known platform codename maps to friendly SoC name",
-                "暂不支持该设备处理器（骁龙 8 Gen 3）".equals(socKnown.notice()), socKnown.notice());
+                "暂不支持该设备处理器（骁龙 8 Gen 2）".equals(socKnown.notice()), socKnown.notice());
 
         StackState.State socUnknown = StackState.parse(
                 "stack failed boot=a1b2c3d4 rc=22 stage=preflight"
-                        + " detail=unsupported platform: exynos2500 (expected sun / SM8750)",
+                        + " detail=unsupported platform: exynos2500 (expected sun / SM8750 or SM8650)",
                 "a1b2c3d4");
         check("unknown platform keeps raw codename",
                 "暂不支持该设备处理器（exynos2500）".equals(socUnknown.notice()),
                 socUnknown.notice());
+
+        StackState.State sm8650Payload = StackState.parse(
+                "stack failed boot=a1b2c3d4 rc=22 stage=preflight"
+                        + " detail=SM8650 payload not ready: missing qca_cld3_kiwi_v2.ko"
+                        + " (Phase 1 recognizes SM8650 only; no kiwi_v2 kernel payload bundled)",
+                "a1b2c3d4");
+        check("SM8650 payload-not-ready is explained without claiming unsupported SoC",
+                sm8650Payload.notice().contains("kiwi_v2")
+                        && sm8650Payload.notice().contains("SM8650")
+                        && !sm8650Payload.notice().contains("暂不支持该设备处理器"),
+                sm8650Payload.notice());
 
         StackState.State kernel = StackState.parse(
                 "stack failed boot=a1b2c3d4 rc=21 stage=preflight"

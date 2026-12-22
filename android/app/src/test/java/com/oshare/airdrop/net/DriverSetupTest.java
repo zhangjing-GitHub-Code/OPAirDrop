@@ -87,6 +87,8 @@ public class DriverSetupTest {
         assertTrue(cmd.contains("L='/data/local/tmp/opairdrop'"));
         assertTrue(cmd.contains("BASE=\"$D\" exec sh \"$D/awdl-stack.sh\" boot 'Air'"));
         assertFalse(cmd.contains("sha256sum -c"));
+        assertTrue("legacy cleanup should also remove kiwi payload from other branch installs",
+                cmd.contains("\"$L/qca_cld3_kiwi_v2.ko\""));
     }
 
     @Test

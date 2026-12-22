@@ -558,11 +558,11 @@ fn available_storage_bytes(path: &Path) -> Option<u64> {
         return None;
     }
     let block_size = if stat.f_frsize > 0 {
-        stat.f_frsize as u64
+        stat.f_frsize
     } else {
-        stat.f_bsize as u64
+        stat.f_bsize
     };
-    Some((stat.f_bavail as u64).saturating_mul(block_size))
+    Some(stat.f_bavail.saturating_mul(block_size))
 }
 
 #[cfg(not(unix))]

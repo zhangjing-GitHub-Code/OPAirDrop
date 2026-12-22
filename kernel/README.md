@@ -1,5 +1,7 @@
 # kernel：随包内核载荷与驱动源码
 
+> **sm8650 分支 Phase 1 警告**：本分支目前只完成 SM8650 / `pineapple` / Linux 6.1 / WCN7850/7851（`kiwi_v2`）的识别与 fail-closed 防护，**仍只随包 SM8750 的 `peach_v2` 内核载荷，未包含 kiwi 内核载荷**。在 SM8650 设备上启用驱动或开机模块会被明确拒绝；请勿用本分支载荷在 SM8650 上安装/替换驱动。kiwi 载荷、6.1 KMI 与构建脚本适配属于后续阶段。
+
 ## 本目录的职责
 
 OPAirDrop 需要在骁龙 8 Elite（sm8750）上运行 Apple AWDL 链路。标准 Android Wi‑Fi 驱动不提供 passthru / monitor 混杂收帧、NDI vdev 身份与 AWDL 目标过滤能力。本目录提供一组打过补丁的 WLAN 驱动，由 APK 在设备上用 `insmod` 顶掉原厂同门模块，从而得到可控的 AWDL 数据面。
@@ -14,7 +16,7 @@ OPAirDrop 需要在骁龙 8 Elite（sm8750）上运行 Apple AWDL 链路。标�
 | --- | --- | --- | --- | --- |
 | `qca_cld3_peach_v2.ko.gz` | 20 212 768 | 5 335 317 | `f809ee665fdbcdff25b6df586bbc8eaee60b42c094aaf2f94ef583b67c7985a7` | qcacld-3.0，**自建原厂 `amss20.bin` 零修改双向硬件 A-MPDU + Wi-Fi 6 HE80 + 三层 AWDL 热挂起与稀疏发现 + `opairsharerx0` 孤儿口与 `STA+MON` 根修现役版（2026-12-21）**：在 `v1.0.8` 全栈加固与 `NETDEV_UNREGISTER` 防 Panic 之上，修复 `opairshare_aux_stop()` 在 `cdp_reset_monitor_mode()` 失败/`soc==NULL` 时提前返回导致 `opairsharerx0` 残留、`__wlan_hdd_stop_wondertap_intf()` 在 `mgmt_stop` 报错路径补齐 `opairshare_aux_stop()`、以及 `policy_mgr_is_sta_mon_concurrency()` 联合 `opairshare_aux_adapter_present()` 豁免孤儿监控口阻塞 `wlan0` 重连的问题。KMI `604/604` 零新增零变动，`vermagic` 原生对齐。gz sha256 `07bdac2716c502a83248dfe73e3c1801f160f94f1afe88498938dbf8a13fc952` |
 | `mac80211.ko.gz` | 1 708 824 | 475 815 | `49418bbae2de053e6ad76d9c79fead905d7d8417f1adccb381495fcfd1f12860` | mac80211，编入 `minstrel_ht` 并通过 `0012-mac80211-kvcalloc-cvars.patch` 将 `ieee80211_txq_setup_flows()` 中的 `local->cvars` 由 `kcalloc()` 改为 `kvcalloc()`/`kvfree()`（允许回退 `vmalloc`，修复长时间开机内存碎片化导致 `wonder.ko` 注册 `Ret: -12` / `rc=16` 失败；136/136 导出符号与 319/319 导入符号 CRC 零变化，已 `llvm-strip --strip-debug`，gz sha256 `04405db05d334e9a06732b09e4153698e994e2ea8af1420a8691bf66bd8dc969`） |
-| `wonder.ko.gz` | 87 344 | 22 886 | `b9b5c8298b18ba62e29e0ff2a950583ac12f302f8fbf2c5c9dd421788d8ee83d` | `wonder0` 的驱动（mac80211，2026-12-17 `beta17` / `899426a` 加固重编）：在 `wondertap_ops_rwsem`、`wonder_top_filter_policy`、`dev_get_by_name()` 判空、`strscpy()` 与 `rcu_read_lock()` 保护基础上，合入 `sm8850` 的 SSR/卸载 RTNL AB-BA 死锁修复（仅新增标准 KMI 符号 `synchronize_net`，符号表 `91→92`；gz sha256 `e6b65d1836464345fcf9b615b7509c0c05621d0c0689acd9966a5593329923fd`） |
+| `wonder.ko.gz` | 87 936 | 23 059 | `c7b0b8af0995a2aa09f20810ea437865449c74594e54dc28f3b390fe3916f7b8` | `wonder0` 的驱动（mac80211，2026-12-17 `74ac636` 持久化 AWDL MAC 重编）：在 `wondertap_ops_rwsem`、`wonder_top_filter_policy`、`dev_get_by_name()` 判空、`strscpy()` 与 `rcu_read_lock()` 保护、`sm8850` SSR/卸载 RTNL AB-BA 死锁修复基础上，`wonder_start()` 把 `wonder0` 的 `dev_addr` 经 `wondertap_init_params.mac_addr` 传给 `wondertap_init()`，冷唤醒/重启后保持同一 MAC 与 EUI-64 IPv6（gz sha256 `287f8d9b2e89e6f9f92012c9a70690e834a0b935a266f20b44f9b8587bd44625`） |
 | `opairshare_wonder_provider.ko.gz` | 271 472 | 95 401 | `b13eb6e1497611cec6f0c8724e7aef2b19ea2e151b9b202d06f3da94fdb6d6f2` | 将上述两颗模块绑定的 provider |
 | `wonder-ven` | 12 072 | — | `05addc366703d8885ac2ddfeec9a2cb576bee622edb215bdfb7f35b17f53d677` | vendor 命令小工具，用法 `wonder-ven <if> feed <freq> <bssid>` |
 
@@ -23,7 +25,7 @@ OPAirDrop 需要在骁龙 8 Elite（sm8750）上运行 Apple AWDL 链路。标�
 
 ## 相对原厂改了什么
 
-原厂模块取自设备 `/vendor/lib/modules`。随包四颗的 `vermagic` 逐字符相同：`6.6.118-android15-8-o-4k SMP preempt mod_unload modversions aarch64`，因此与原厂比较的是内容而非版本。
+原厂模块取自设备 `/vendor/lib/modules`。随包四颗的 `vermagic` 均属 `6.6.118-android15-8` KMI，但并非逐字符相同：`mac80211` / `opairshare_wonder_provider` 为 `6.6.118-android15-8-o-4k`，`qca_cld3_peach_v2` / `wonder` 为 `6.6.118-android15-8-o-g6028f47fadda-4k`（后缀均为 `SMP preempt mod_unload modversions aarch64`）。因此与原厂比较的是内容而非版本。
 
 **`qca_cld3_peach_v2`**（原厂 19 736 456 B → 现役自建 20 211 872 B）
 
@@ -107,7 +109,7 @@ gzip -9 -n -c stripped.ko > kernel/qca_cld3_peach_v2.ko.gz   # -n 保证可复�
 
 ```bash
 bash tools/kernel/verify-reproduce.sh
-# total 116  same 114  diff 0  missing 0  expected-absent 2   （EXIT=0 才算过）
+# 清单共 119 项（含 2 项 expected-absent）；same / diff 以实跑为准，EXIT=0 才算过
 python3 kernel/check-map.py
 # .c listed: 29   .c dead: 0   .h unchecked: 23
 ```
@@ -121,7 +123,7 @@ python3 kernel/check-map.py
 ## 重建到哪一步了
 
 - **未打补丁的基线已复现**：官方源码树可完整构建，产物能在真机 `insmod` 并正常起 Wi‑Fi。
-- **打过补丁的也已逐字节复现（114/116）**：pristine HEAD + 覆盖层 + 12 个编号补丁（`0001`–`0012`，其中 `0001` 已并入 `0003`、`0007-session-dp-candidate.patch` 跳过，实际生效 11 个）与实际构建树比较，116 个改动文件中 114 个逐字节一致、0 个不同、0 个缺失，其余 2 个为原 `source/driver/legacy/` 的预期缺失死文件。
+- **打过补丁的也已逐字节复现**：pristine HEAD + 覆盖层 + 12 个编号补丁（`0001`–`0012`，其中 `0001` 已并入 `0003`、`0007-session-dp-candidate.patch` 跳过，实际生效 11 个）与实际构建树比较；`expected-files.txt` 现为 119 个改动文件清单，其中 2 个为原 `source/driver/legacy/` 的预期缺失死文件。具体 `same` / `diff` 以实跑输出为准。
 - **2.4 GHz 真双频 DBS 打通 + 静默 AP RAW 8 子帧 A-MSDU 硬件 DP TX 上线（2026-12-05）**：
   1. `source/driver/dp_rx_mon_dest_1.0.c`：修复 Peach v2（`!rxdma1_enable`）双 MAC 共享 `rxdma_err_dst_ring[0]` 时，`mac=0` 将 `src_link_id=1`（5 GHz AWDL）帧全部提前丢弃的上游缺陷；先读 `src_link_id`，若归属另一已激活 monitor LMAC 则直接 `QDF_STATUS_E_INVAL` 放行。
   2. `source/driver/dp_mon_filter.c` + `wlan_hdd_opairshare_aux_rx.h` + `wlan_policy_mgr_core.c`：精确追踪 `opairshare_mon_armed_lmac`，2.4G ↔ 5G 切换时经无锁 `opairshare_aux_dbs_work` 先清频再重设 `5745 MHz`（修复 `-EINVAL`），并在 STA RXDMA 切回时守护 4 次握手 EAPOL。
@@ -147,7 +149,7 @@ python3 kernel/check-map.py
 export OPAIRSHARE_BUILD_ROOT=/mnt/opairshare-build   # 必须位于 ext4 卷
 bash tools/kernel/sync-source.sh                     # 1. 拉取固定 commit 的官方基线
 bash tools/kernel/apply-source.sh                    # 2. 先打生效补丁（0002–0012），再铺覆盖层
-bash tools/kernel/verify-reproduce.sh                # 3. 门禁：total 116 same 114 diff 0 missing 0
+bash tools/kernel/verify-reproduce.sh                # 3. 门禁：清单 119 项（2 项 expected-absent），same/diff 以实跑为准
 python3 kernel/check-map.py                          # 4. 门禁：.c listed: 29 .c dead: 0
 bash tools/kernel/build-wlan-baseline.sh             # 5. Bazel 编译 qca_cld3_peach_v2.ko
 

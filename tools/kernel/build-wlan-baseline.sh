@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# sm8650 branch Phase 1: this builds the SM8750 / peach_v2 baseline only.
+# SM8650 / pineapple / Linux 6.1 needs a kiwi_v2 Bazel target and KMI profile;
+# until that adaptation lands, no kiwi kernel payload is produced.
 # Build just the stock peach-v2 WLAN module and its native dependencies.
 set -eo pipefail
 ROOT=${OPAIRSHARE_BUILD_ROOT:-/mnt/opairshare-build}

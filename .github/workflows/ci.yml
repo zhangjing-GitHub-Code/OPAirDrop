@@ -10,8 +10,9 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, sm8650]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -87,6 +88,29 @@ jobs:
       - name: JVM 往返（395 条）
         run: bash crates/ffi/jvm/check.sh
 
+      - name: 固定 debug keystore（缓存签名一致性）
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: opairdrop-debug-keystore-${{ runner.os }}-v1
+
+      - name: 确保 debug keystore 存在
+        run: |
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: 读取 versionName
+        id: version
+        run: |
+          version=$(sed -n "s/^[[:space:]]*versionName[[:space:]]*'\([^']*\)'.*/\1/p" android/app/build.gradle | head -1)
+          echo "version=${version:-unknown}" >> "$GITHUB_OUTPUT"
+
       - name: 组装 APK（android/build.sh：cargo + gradlew 一条龙）
         run: bash android/build.sh assembleDebug
 
@@ -97,3 +121,10 @@ jobs:
 
       - name: JVM unit tests (P1-24)
         run: cd android && ./gradlew testDebugUnitTest
+
+      - name: 上传 debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: opairdrop-${{ github.ref_name }}-debug-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

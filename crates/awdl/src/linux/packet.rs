@@ -217,8 +217,8 @@ impl Radio for RawSocket {
                 return Ok(None);
             }
             let count = (n as usize).min(RX_BATCH);
-            for i in 0..count {
-                self.rx_lens[i] = (msgs[i].msg_len as usize).min(self.rx_bufs[i].len());
+            for (i, msg) in msgs.iter().enumerate().take(count) {
+                self.rx_lens[i] = (msg.msg_len as usize).min(self.rx_bufs[i].len());
             }
             self.rx_head = 0;
             self.rx_tail = count;

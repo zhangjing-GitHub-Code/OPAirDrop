@@ -1,16 +1,18 @@
 # kernel/source：驱动覆盖层与补丁
 
+> **sm8650 分支 Phase 1 警告**：本分支仍只随包 SM8750（`sun` / Linux 6.6）的 `peach_v2` 载荷；SM8650 / `pineapple` / Linux 6.1 / `kiwi_v2` 的源码覆盖层、KMI 与构建脚本尚未适配。当前 6.1 平台只做识别与 fail-closed，**未包含 kiwi 内核载荷**。
+
 本目录只存对上游内核的**改动**，不含上游代码；落盘依赖仓库根的 `tools/kernel/apply-source.sh`，载荷与完整构建流程见 [上级 README.md](../README.md)。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `driver/` | 52 个 WLAN 覆盖文件，`source-map.json` 中的 `kernel_path` 逐条给出平台树落点与 sha256 |
+| `driver/` | 54 个覆盖文件（其中 2 个 host-test helper；`source-map.json` 共 54 条，`kernel_path` 逐条给出平台树落点与 sha256） |
 | `wonder/` | wonder 驱动与 mac80211 接口，23 个文件（`include/wonder/wondertap.h` 为唯一权威头文件） |
 | `provider/` | provider 与绑定探针，3 个文件；Bazel 目标 `//opairshare-route-b-provider:opairshare_wonder_provider`、`:opairshare_route_b_probe` |
 | `patches/` | 12 个编号补丁（`0001`–`0012`）+ 废弃候选 `0007-session-dp-candidate.patch` |
-| `expected-files.txt` / `expected-absent.txt` | 116 个改动文件清单 / 2 个故意不复现的死文件（附 sha256），供 `verify-reproduce.sh` 比对 |
+| `expected-files.txt` / `expected-absent.txt` | 119 个改动文件清单 / 2 个故意不复现的死文件（附 sha256），供 `verify-reproduce.sh` 比对 |
 | `../../tools/kernel/` | 唯一权威构建与同步脚本（原 `source/tools/` 重复副本已移除） |
 
 ## 上游基线
@@ -42,7 +44,7 @@ bash tools/kernel/build-wlan-baseline.sh      # Bazel 构建 qca_cld3_peach_v2.k
 
 ```bash
 bash tools/kernel/verify-reproduce.sh
-# total 116  same 114  diff 0  missing 0  expected-absent 2
+# 清单 119 项（含 2 项 expected-absent）；same / diff 以实跑为准
 ```
 
 脚本从 git HEAD 导出干净树 → 运行 `apply-source.sh` → 与实际构建树逐字节比较；`expected-absent` 的 2 个为历史归档的不参与编译死文件（原 `driver/legacy/` 目录已清理，仅在 `expected-absent.txt` 保留其历史 sha256 供冷验证比对）。

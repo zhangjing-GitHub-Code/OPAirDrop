@@ -22,7 +22,7 @@ HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 # HERE is repo-src/tools/kernel; the repo is two levels up.
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=$REPO/kernel/source
-# The 114-file list ships in the repo so a third party can run this without our scratch
+# The expected-files list ships in the repo so a third party can run this without our scratch
 # directory. OPAIRSHARE_EXPECT_LIST overrides it for local experiments.
 LIST=${OPAIRSHARE_EXPECT_LIST:-$SRC/expected-files.txt}
 

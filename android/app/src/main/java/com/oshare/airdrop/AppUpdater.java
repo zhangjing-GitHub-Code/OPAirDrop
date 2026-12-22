@@ -53,10 +53,11 @@ import java.util.regex.Pattern;
  */
 public final class AppUpdater {
 
-    public static final String REPO = "https://github.com/cyan-lamp/OPAirDrop";
+    /** This branch is the user's fork; releases must be looked up there, not upstream. */
+    public static final String REPO = "https://github.com/zhangjing-GitHub-Code/OPAirDrop";
     private static final String RELEASES_API =
-            "https://api.github.com/repos/cyan-lamp/OPAirDrop/releases/latest";
-    private static final String PLATFORM_TAG = "sm8750";
+            "https://api.github.com/repos/zhangjing-GitHub-Code/OPAirDrop/releases/latest";
+    private static final String PLATFORM_TAG = "sm8650";
     private static final int TIMEOUT_MS = 8000;
     private static final int DOWNLOAD_TIMEOUT_MS = 20000;
     private static final int MAX_REDIRECTS = 6;
@@ -218,7 +219,7 @@ public final class AppUpdater {
         }
     }
 
-    /** 按当前包目标平台（sm8750 / sm8850）筛选 Release 内的匹配 APK 资产下标，绝不跨平台误选。 */
+    /** 按当前包目标平台（sm8750 / sm8850 / sm8650）筛选 Release 内的匹配 APK 资产下标，绝不跨平台误选。 */
     static int selectPlatformApkIndex(JSONArray assets, String platformTag) {
         if (assets == null || platformTag == null || platformTag.isEmpty()) {
             return -1;
@@ -245,7 +246,8 @@ public final class AppUpdater {
                 }
                 String aName = asset.optString("name", "").trim().toLowerCase(Locale.US);
                 String aUrl = asset.optString("browser_download_url", "").trim();
-                if (aName.endsWith(".apk") && !aUrl.isEmpty() && !aName.contains("sm8850")) {
+                if (aName.endsWith(".apk") && !aUrl.isEmpty()
+                        && !aName.contains("sm8850") && !aName.contains("sm8650")) {
                     return i;
                 }
             }

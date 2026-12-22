@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# sm8650 branch Phase 1: these pins are still the SM8750 / sun / Linux 6.6
+# baseline.  SM8650 / pineapple / Linux 6.1 needs a different OnePlusOSS
+# manifest and kiwi_v2 build recipe; do not use this script to build an
+# SM8650 payload until that adaptation lands.
 # Run as the normal build user on an ext4 Linux build volume.
 set -euo pipefail
 ROOT=${OPAIRSHARE_BUILD_ROOT:-/mnt/opairshare-build}

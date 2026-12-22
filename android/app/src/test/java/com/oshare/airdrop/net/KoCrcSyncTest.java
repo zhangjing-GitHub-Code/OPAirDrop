@@ -46,6 +46,16 @@ public class KoCrcSyncTest {
     }
 
     @Test
+    public void sm8650KmiIsDetectedAndSkipsDoubleSectionSync() {
+        assertTrue(KoCrcSync.isSm8650Kmi("6.1.118-android14-11-o-g883db3a6915f"));
+        assertTrue(KoCrcSync.isSm8650Kmi("6.1.75-android14-11"));
+        assertFalse(KoCrcSync.isSm8650Kmi("6.6.118-android15-8-o-4k"));
+        assertFalse(KoCrcSync.isSm8650Kmi("6.1.118-android15-8"));
+        assertFalse(KoCrcSync.isSm8650Kmi(""));
+        assertFalse(KoCrcSync.isSm8650Kmi(null));
+    }
+
+    @Test
     public void patchesWhitelistedSymbolsInBothSectionsAndIsIdempotent() throws Exception {
         Map<String, Long> ours = new LinkedHashMap<>();
         ours.put("module_layout", 0x11223344L);

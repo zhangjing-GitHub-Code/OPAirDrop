@@ -85,6 +85,8 @@ public final class KoCrcSync {
         REFUSED_VERMAGIC,
         REFUSED_UNWHITELISTED,
         SKIPPED_NO_STOCK,
+        /** SM8650 / 6.1-android14: the 6.6-only CRC sync is disabled in Phase 1. */
+        SKIPPED_PLATFORM,
         ERROR
     }
 
@@ -147,6 +149,38 @@ public final class KoCrcSync {
     }
 
     /**
+     * SM8650 / 6.1.x-android14 uses a single {@code __versions} section and has no
+     * {@code __version_ext_crcs}; the 6.6 double-section CRC sync is not applicable.
+     * Kept as a pure helper so tests can pin the KMI decision without Root.
+     */
+    static boolean isSm8650Kmi(String unameRelease) {
+        if (unameRelease == null) {
+            return false;
+        }
+        String release = unameRelease.trim();
+        return release.startsWith("6.1.") && release.contains("-android14");
+    }
+
+    /**
+     * Current kernel release. {@code os.version} is readable without Root, so the
+     * SM8650 fail-closed gate still works when {@code su} is unavailable; fall back
+     * to the root probe only when the property is empty.
+     */
+    static String currentKernelRelease() {
+        String property = System.getProperty("os.version");
+        if (property != null && !property.trim().isEmpty()) {
+            return property.trim();
+        }
+        Su.Result r = Su.sh("uname -r", 2_000L);
+        return r.ok() ? r.firstLine() : "";
+    }
+
+    /** Root-probed (or {@code os.version}) platform check used to gate the sync. */
+    static boolean isSm8650Runtime() {
+        return isSm8650Kmi(currentKernelRelease());
+    }
+
+    /**
      * 检查磁盘上的 {@code qca_cld3_peach_v2.ko} 是否已基于当前 APK 的 {@code bundledBaseSha}
      * 完成了合法的 CRC 同步（用于 {@link DriverSetup#unpack} 避免重复解包 21 MB 文件）。
      */
@@ -195,6 +229,11 @@ public final class KoCrcSync {
     public static SyncResult syncIfNeeded(Context context, File kernelDir, String bundledBaseSha) {
         if (context == null || kernelDir == null || bundledBaseSha == null || bundledBaseSha.isEmpty()) {
             return new SyncResult(Status.ERROR, 0, null, "invalid arguments");
+        }
+        if (isSm8650Runtime()) {
+            Log.i(TAG, "crc-sync| skip: SM8650/6.1-android14 uses single __versions and is disabled in Phase 1");
+            return new SyncResult(Status.SKIPPED_PLATFORM, 0, null,
+                    "SM8650/6.1-android14 disabled in Phase 1");
         }
         File targetKo = new File(kernelDir, QCA_KO_NAME);
         if (!targetKo.isFile()) {
