@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# build-a.sh — 路线 A：构建 wonder / opairshare_wonder_provider（qca 逐步）
+#
+# 说明：
+#   * 目标树 = OnePlusOSS 6.1.118 92C（$DEST），已由 prepare-a.sh 铺好
+#   * 用 Kbuild 外置模块方式编 wonder/provider（不依赖 Bazel）；qca 是 in-tree/Bazel 目标，
+#     这里先只编 wonder + provider，qca 留给后续（见 kernel-ci/DESIGN.md）
+#   * 需要：已 modules_prepare 的 $KERNEL_OUT、clang、pahole
+set -uo pipefail
+
+DEST="${DEST:?set DEST (tree root)}"
+KERNEL_SRC="${KERNEL_SRC:-$DEST/kernel_platform/msm-kernel}"
+KERNEL_OUT="${KERNEL_OUT:?set KERNEL_OUT}"
+CLANG_BIN="${CLANG_BIN:?set CLANG_BIN}"
+OUT_DIR="${OUT_DIR:-$PWD/dist/kernel-a}"
+WORK="${WORK:-$PWD/build/modules-a}"
+JOBS="${JOBS:-$(nproc)}"
+KERNELRELEASE="${KERNELRELEASE:-6.1.118-android14-11-o-g883db3a6915f}"
+REPORT_DIR="${REPORT_DIR:-$PWD/build}"
+mkdir -p "$OUT_DIR" "$WORK" "$REPORT_DIR"
+
+export PATH="$CLANG_BIN:$PATH"
+export TMPDIR="${TMPDIR:-$WORK/tmp}"
+mkdir -p "$TMPDIR"
+
+COMMON_MAKE=(
+    "ARCH=arm64" "LLVM=1" "LLVM_IAS=1"
+    "KERNELRELEASE=$KERNELRELEASE"
+    "PAHOLE=$(command -v pahole || true)"
+    "LD=ld.lld"
+)
+
+log() { echo "[build-a] $*"; }
+
+# 1) provider（最小：只依赖内核头）
+log "== provider =="
+rm -rf "$WORK/provider"
+mkdir -p "$WORK/provider"
+cp "$DEST/kernel_platform/opairshare-route-b-provider"/*.c "$WORK/provider/" 2>/dev/null || true
+cp "$DEST/kernel_platform/opairshare-route-b-provider"/*.h "$WORK/provider/" 2>/dev/null || true
+cat > "$WORK/provider/Makefile" <<'MK'
+obj-m += opairshare_wonder_provider.o
+opairshare_wonder_provider-y := provider.o
+MK
+if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" M="$WORK/provider" KBUILD_MODPOST_WARN=1 -j"$JOBS" modules \
+    >"$REPORT_DIR/build-a-provider.log" 2>&1; then
+    cp "$WORK/provider/opairshare_wonder_provider.ko" "$OUT_DIR/"
+    log "provider OK"
+else
+    log "provider FAIL (see build-a-provider.log)"
+fi
+
+# 2) wonder（需要 mac80211 头；Kconfig.wonder 以 CONFIG_ 形式打开）
+log "== wonder =="
+rm -rf "$WORK/wonder"
+mkdir -p "$WORK/wonder"
+cp "$DEST/vendor/oplus/kernel/wifi/wonder"/*.c "$WORK/wonder/" 2>/dev/null || true
+cp "$DEST/vendor/oplus/kernel/wifi/wonder"/*.h "$WORK/wonder/" 2>/dev/null || true
+mkdir -p "$WORK/wonder/include/wonder"
+cp "$DEST/vendor/oplus/kernel/wifi/wonder/include/wonder"/*.h "$WORK/wonder/include/wonder/" 2>/dev/null || true
+cat > "$WORK/wonder/Makefile" <<'MK'
+obj-m += wonder.o
+wonder-y := main.o mac80211.o wondertap.o nl80211_ven_cmd.o mac80211_txs.o ssr.o band_config.o
+ifneq ($(CONFIG_DEBUG_FS),)
+wonder-y += debugfs.o
+endif
+ccflags-y += -I$(src)/include -I$(src)
+MK
+# wonder 的配置（Kconfig.wonder 不参与外置模块构建，用 ccflags 显式打开）
+WONDER_CFG="-DCONFIG_WONDER_SUPPORT -DCONFIG_WONDER_SYNA_SUPPORT -DCONFIG_WONDER_RX_FILTER_SUPPORT"
+if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" M="$WORK/wonder" \
+    KBUILD_EXTRA_SYMBOLS="$KERNEL_OUT/Module.symvers" KBUILD_MODPOST_WARN=1 \
+    KCFLAGS="$WONDER_CFG" -j"$JOBS" modules >"$REPORT_DIR/build-a-wonder.log" 2>&1; then
+    cp "$WORK/wonder/wonder.ko" "$OUT_DIR/"
+    log "wonder OK"
+else
+    log "wonder FAIL (see build-a-wonder.log)"
+fi
+
+# 3) strip
+for f in "$OUT_DIR"/*.ko; do
+    [ -e "$f" ] || continue
+    if [ -x "$CLANG_BIN/llvm-strip" ]; then
+        "$CLANG_BIN/llvm-strip" --strip-debug "$f" || true
+    fi
+    sha256sum "$f"
+done
+log "BUILD_A_DONE"

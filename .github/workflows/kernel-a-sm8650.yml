@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# kernel-a-sm8650.yml — 路线 A：SM8650 / 6.1.118 (OnePlus 92C) + OPAirDrop kernel/source
+#
+# 与 kernel-sm8650.yml（A′，houji 底座，参考）分开。
+# 目标：OnePlusOSS 6.1.118 92C 树 + OPAirDrop 覆盖层 + 编号补丁
+#       -> wonder.ko / opairshare_wonder_provider.ko（qca 后续）
+# artifact 前缀 kernel-a-。
+name: kernel-a-sm8650
+
+on:
+  push:
+    branches: [dev, sm8650]
+    paths:
+      - "kernel/source/**"
+      - "kernel-ci/**"
+      - "tools/kernel/**"
+      - ".github/workflows/kernel-a-sm8650.yml"
+  pull_request:
+    branches: [dev, sm8650]
+    paths:
+      - "kernel/source/**"
+      - "kernel-ci/**"
+      - "tools/kernel/**"
+      - ".github/workflows/kernel-a-sm8650.yml"
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: "Force full build"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-a-sm8650-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  KERNEL_BRANCH: ${{ vars.KERNEL_A_BRANCH || 'oneplus/sm8650_v_15.0.0_oneplus_ace5' }}
+  OP_COMMON_SHA: ${{ vars.KERNEL_A_COMMON_SHA || '' }}
+  OP_MSM_SHA: ${{ vars.KERNEL_A_MSM_SHA || '' }}
+  OP_MOD_SHA: ${{ vars.KERNEL_A_MOD_SHA || '' }}
+  CLANG_DIR: ${{ vars.CLANG_DIR || 'clang-r487747c' }}
+  CLANG_REF: ${{ vars.CLANG_REF || 'main-kernel-build-2023' }}
+  DEVICE_VERMAGIC: ${{ vars.DEVICE_VERMAGIC || '6.1.118-android14-11-o-g883db3a6915f' }}
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 校验脚本与数据
+        run: |
+          bash -n kernel-ci/scripts/*.sh
+          python3 - <<'PY'
+          import json
+          d = json.load(open('kernel-ci/stock/stock_abi.json'))
+          for k in ('vermagic', 'kmi', 'imports', 'module_layout_crc'):
+              assert k in d, k
+          print('stock_abi ok', d['vermagic'], len(d['imports']))
+          PY
+      - name: 校验 A 覆盖层文件存在
+        run: |
+          test -f kernel/source/source-map.json
+          test -d kernel/source/wonder
+          test -d kernel/source/provider
+          test -d kernel/source/patches
+
+  build:
+    needs: static
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref_name == 'dev' || github.ref_name == 'sm8650')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-kernel'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 释放 runner 磁盘
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/boost /usr/local/share/chromium /usr/lib/jvm 2>/dev/null || true
+          df -h /
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libdw-dev \
+            python3 cpio rsync pahole zlib1g-dev git curl ca-certificates
+          pahole --version
+
+      - name: 缓存 clang 工具链
+        id: clang-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}
+          key: clang-${{ env.CLANG_DIR }}-${{ env.CLANG_REF }}-v1
+
+      - name: 下载 Android clang
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/clang-$CLANG_DIR"
+          curl -fSL --retry 3 "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${CLANG_REF}/${CLANG_DIR}.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/clang-$CLANG_DIR"
+          "$RUNNER_TEMP/clang-$CLANG_DIR/bin/clang" --version | head -1
+
+      - name: 拉取 OnePlusOSS 三仓库（6.1.118 92C）
+        run: |
+          bash kernel-ci/scripts/fetch-source.sh \
+            --dest "$GITHUB_WORKSPACE/src/a" \
+            --branch "$KERNEL_BRANCH" \
+            --common-sha "$OP_COMMON_SHA" \
+            --msm-sha "$OP_MSM_SHA" \
+            --mod-sha "$OP_MOD_SHA"
+        env:
+          RETRIES: "3"
+
+      - name: 铺 A 覆盖层 + 应用编号补丁
+        run: bash kernel-ci/scripts/prepare-a.sh
+        env:
+          DEST: ${{ github.workspace }}/src/a
+          SRC: ${{ github.workspace }}/kernel/source
+          REPORT_DIR: ${{ github.workspace }}/build
+
+      - name: 生成 Module.symvers（设备 stock CRC）
+        run: bash kernel-ci/scripts/gen-symvers-a.sh
+        env:
+          KERNEL_OUT: ${{ github.workspace }}/build/kout
+          STOCK_ABI: ${{ github.workspace }}/kernel-ci/stock/stock_abi.json
+
+      - name: 准备内核构建（olddefconfig + modules_prepare）
+        run: |
+          set -e
+          K="$GITHUB_WORKSPACE/src/a/kernel_platform/msm-kernel"
+          O="$GITHUB_WORKSPACE/build/kout"
+          mkdir -p "$O"
+          # 用设备侧 pineapple_GKI.config 作为基底（92C 的 vendor fragment）
+          cp "$K/arch/arm64/configs/vendor/pineapple_GKI.config" "$O/.config"
+          cat >> "$O/.config" <<'CFG'
+          CONFIG_MAC80211_RC_MINSTREL=y
+          CONFIG_MAC80211_RC_DEFAULT_MINSTREL=y
+          CONFIG_MAC80211_RC_DEFAULT="minstrel_ht"
+          CONFIG_WONDER_SUPPORT=y
+          CONFIG_WONDER_RX_FILTER_SUPPORT=y
+          CONFIG_WONDER_SYNA_SUPPORT=y
+          CONFIG_DRIVER_PASSTHRU_MODE=y
+          CFG
+          # kernel/oplus_cpu 是指向 vendor/oplus/kernel/cpu 的符号链接；CI 中确保可解析
+          ls -l "$K/kernel/oplus_cpu" || true
+          make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
+            olddefconfig
+          make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" modules_prepare
+
+      - name: 构建 wonder + provider
+        run: bash kernel-ci/scripts/build-a.sh
+        env:
+          DEST: ${{ github.workspace }}/src/a
+          KERNEL_SRC: ${{ github.workspace }}/src/a/kernel_platform/msm-kernel
+          KERNEL_OUT: ${{ github.workspace }}/build/kout
+          CLANG_BIN: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}/bin
+          OUT_DIR: ${{ github.workspace }}/dist/kernel-a
+          WORK: ${{ github.workspace }}/build/modules-a
+          REPORT_DIR: ${{ github.workspace }}/build
+
+      - name: 产物清单
+        run: |
+          set -e
+          mkdir -p dist/kernel-a
+          (cd dist/kernel-a && ls -l && sha256sum *.ko 2>/dev/null > SHA256SUMS || true)
+          for f in dist/kernel-a/*.ko; do
+            [ -e "$f" ] || continue
+            echo "== $f"; modinfo "$f" 2>/dev/null | head -12 || true
+          done
+
+      - name: 上传 A 产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: kernel-a-sm8650-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            dist/kernel-a/*.ko
+            dist/kernel-a/SHA256SUMS
+            build/a-prepare-report.txt
+            build/a-patch-apply.log
+            build/build-a-provider.log
+            build/build-a-wonder.log
+          if-no-files-found: error
+          retention-days: 90

@@ -1,36 +1,45 @@
-# kernel-ci — PKG110 / SM8650 (kiwi_v2) 内核模块 CI 方案
+# kernel-ci — SM8650 / kiwi_v2 内核 CI
 
-> 目标：把「houji 底座 → PKG110」的内核模块构建从本机搬到 GitHub Actions，
-> 本机只做只读校验与 artifact 下载。
->
-> 结构：**trigger / artifact 为主**（参考 `~/DSH_WK/daff-amalor-workflow-report.md`
-> §2.2/§3.1/§4.1 的 amalor 经验），构建细节精简并引用 houji 脚本。
+> 目录约定（用户要求）：
+> - **`kernel-ci/` = 路线 A**（当前路线，OPAirDrop 自有驱动栈 + OnePlusOSS 6.1.118 92C）
+> - **`kernel-ci/deprecat-a/` = 路线 A′**（houji 底座）参考 / 已弃用，仅手动 workflow
 
-## 文件
+## A 路线（当前）
 
 | 文件 | 作用 |
 |---|---|
-| `.github/workflows/kernel-sm8650.yml` | 主 workflow：trigger、静态校验、内核构建、APK、artifact |
-| `.github/workflows/kernel-release.yml`（草案，见 DESIGN §5） | 可选：`workflow_dispatch` 打 release |
-| `scripts/prepare-wlan.sh` | 拉 MiCode 91G base + houji 覆盖层，三方合并，去 hwid |
-| `scripts/gen-symvers.sh` | 生成 6.1.118 的 Module.symvers / vendor symvers |
-| `scripts/build-modules.sh` | 构建 bridge → qca → wonder（复用 houji 逻辑） |
-| `scripts/manifest.sh` | 生成 vermagic/`__versions`/SHA256 清单 |
-| `scripts/check-abi.sh` | CI 侧静态 ABI 校验（对照 stock_abi.json） |
-| `scripts/extract-stock-abi.sh` | 设备端提取 stock ABI（用户执行一次） |
-| `scripts/local-build.sh` | Linux x86_64 本地复现 CI 构建（调试路径） |
-| `scripts/fetch-artifacts.sh` | 设备端无 `gh` 时用 curl+REST 下载 artifact/日志 |
-| `stock/README.md` | 需要用户提供的 stock 数据说明 |
+| `.github/workflows/kernel-a-sm8650.yml` | A workflow：拉 92C 树、铺 `kernel/source`、应用编号补丁、编 wonder/provider；artifact 前缀 `kernel-a-` |
+| `kernel-ci/scripts/fetch-source.sh` | 拉 OnePlusOSS 三仓库（partial clone + sparse，支持 retry） |
+| `kernel-ci/scripts/prepare-a.sh` | 铺 A 覆盖层 + 应用 11 个生效补丁（容错，输出报告） |
+| `kernel-ci/scripts/gen-symvers-a.sh` | 用设备 stock 模块的 CRC 生成 `Module.symvers` |
+| `kernel-ci/scripts/build-a.sh` | 编 `wonder.ko` / `opairshare_wonder_provider.ko`（qca 后续） |
+| `kernel-ci/scripts/check-abi.sh` | 静态 ABI 校验（对照 `stock_abi.json`） |
+| `kernel-ci/stock/stock_abi.json` | 设备 stock 符号表（imports 554 / vendor_imports 4119 / exports 278） |
 
-## 快速开始
+快速本地验证：
 
-1. 设备上提取 ABI（一次）：
-   ```sh
-   adb push kernel-ci/scripts/extract-stock-abi.sh /data/local/tmp/
-   adb shell su -c 'sh /data/local/tmp/extract-stock-abi.sh > /data/local/tmp/stock_abi.json'
-   adb pull /data/local/tmp/stock_abi.json kernel-ci/stock/stock_abi.json
-   ```
-2. 把 `kernel-ci/` 复制进 fork 仓库根（保持路径），push 到 `dev` 或 `sm8650` 分支。
-3. 看 Actions → `kernel-sm8650` → 下载 artifact `kernel-sm8650-<run>-<sha>`。
+```sh
+bash kernel-ci/scripts/fetch-source.sh --dest src/a --branch oneplus/sm8650_v_15.0.0_oneplus_ace5
+DEST=$PWD/src/a SRC=$PWD/kernel/source bash kernel-ci/scripts/prepare-a.sh
+```
 
-详见 `DESIGN.md`。
+## A′ 路线（已弃用，参考）
+
+见 [`deprecat-a/README.md`](deprecat-a/README.md)。对应 workflow：
+`.github/workflows/kernel-sm8650.yml`（build 仅 `workflow_dispatch`）与
+`.github/workflows/kernel-release.yml`。
+
+## 通用脚本（共享）
+
+| 文件 | 作用 |
+|---|---|
+| `kernel-ci/scripts/fetch-artifacts.sh` | 无 gh 时用 curl+REST 拉 artifact / 日志 |
+| `kernel-ci/scripts/extract-stock-abi.sh` | 设备端提取 stock ABI |
+| `kernel-ci/scripts/check-abi.sh` | 静态 ABI 校验 |
+
+## workflow_dispatch（API）
+
+`POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches` 需要 token 有
+**Actions: write**（fine-grained）或 `repo`（classic）。用 `~/.config/opairdrop-gh-token`
+测过：`GET /actions/workflows` 200，但 dispatch 是否成功取决于 token 的 Actions 权限
+（本机未 POST，以免误触发；见本次报告）。

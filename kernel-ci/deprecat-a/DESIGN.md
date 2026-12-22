@@ -1,4 +1,7 @@
-# DESIGN — kernel-sm8650 CI 设计（trigger / artifact 为主）
+# DESIGN — A′（houji 底座）CI 设计（trigger / artifact 为主）
+
+> **已弃用**：当前路线 A 见 `kernel-ci/README.md` 与 `.github/workflows/kernel-a-sm8650.yml`。
+> 本文件仅作 A′ 参考；A′ workflow 的 build 已改为仅 `workflow_dispatch`。
 
 > 参考：`~/DSH_WK/daff-amalor-workflow-report.md` §2.2（CI 代替本地构建、固定 debug keystore、
 > curl+REST 查 CI）、§3.1（ci.yml 模板）、§4.1（内核/APK 都走 CI、artifact 契约、缓存）。
@@ -13,7 +16,7 @@
   APK 用**固定 debug keystore 缓存**（key `android-debug-keystore-v1`，永不轮换），避免签名漂移。
 - **release**：`workflow_dispatch` + 版本输入；APK 可用 secrets 做正式签名；
   **CI 不签名 commit**（用户已知 GPG passphrase，本地提交时用 `git -c commit.gpgsign=false`）。
-- **下载**：本机无 `gh`，用 `scripts/fetch-artifacts.sh`（curl + GitHub REST）。
+- **下载**：本机无 `gh`，用 `kernel-ci/scripts/fetch-artifacts.sh`（curl + GitHub REST）。
 
 ---
 
@@ -112,7 +115,7 @@ amalor 的坑：无 `keystore.properties` 时 release 回退 debug 签名，每�
 
 ### 2.3 下载（本机无 gh）
 
-`scripts/fetch-artifacts.sh`（curl + REST）：
+`kernel-ci/scripts/fetch-artifacts.sh`（curl + REST）：
 
 ```sh
 export GITHUB_TOKEN=...            # PAT，classic 需 repo/actions:read；fine-grained 需 Actions:Read
@@ -265,7 +268,7 @@ GitHub 限制：
 
 ```sh
 export CLANG_DIR=/path/to/clang-r487747c
-bash kernel-ci/scripts/local-build.sh
+bash kernel-ci/deprecat-a/scripts/local-build.sh
 ```
 
 等价于 CI 的 `build` job（不含 cache）。先跑 `prepare-wlan.sh` 看冲突，再 `gen-symvers.sh`、

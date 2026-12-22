@@ -8,10 +8,10 @@
 #
 # 用法：
 #   export CLANG_DIR=/path/to/clang-r487747c
-#   bash kernel-ci/scripts/local-build.sh
+#   bash kernel-ci/deprecat-a/scripts/local-build.sh
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 WORK="${WORK:-$ROOT/build}"
 CLANG_DIR="${CLANG_DIR:?set CLANG_DIR to Android clang r487747c directory}"
 KERNEL_BRANCH="${KERNEL_BRANCH:-oneplus/sm8650_v_15.0.0_oneplus_ace5}"
@@ -52,22 +52,22 @@ echo "== [3/6] prepare WLAN (three-way merge) =="
 OP_WLAN_DIR="$WORK/src/op/modules/vendor/qcom/opensource/wlan" \
 HOUJI_SHA="$HOUJI_SHA" \
 WORK="$WORK/wlan-merge" \
-  bash kernel-ci/scripts/prepare-wlan.sh
+  bash kernel-ci/deprecat-a/scripts/prepare-wlan.sh
 
 echo "== [4/6] generate symvers =="
 CLANG_BIN="$CLANG_DIR/bin" KERNEL_SRC="$WORK/src/op/msm-kernel" KERNEL_OUT="$WORK/kout" \
 STOCK_ABI="$ROOT/kernel-ci/stock/stock_abi.json" \
-  bash kernel-ci/scripts/gen-symvers.sh
+  bash kernel-ci/deprecat-a/scripts/gen-symvers.sh
 
 echo "== [5/6] build bridge -> qca -> wonder =="
 CLANG_BIN="$CLANG_DIR/bin" KERNEL_SRC="$WORK/src/op/msm-kernel" KERNEL_OUT="$WORK/kout" \
 OP_COMMON="$WORK/src/op/common" OP_MODULES="$WORK/src/op/modules" \
 WLAN_ROOT="$WORK/wlan-merge/wlan" HOUJI_DIR="$WORK/src/houji" \
 OUT_DIR="$ROOT/dist/kernel" WORK="$WORK/modules" \
-  bash kernel-ci/scripts/build-modules.sh
+  bash kernel-ci/deprecat-a/scripts/build-modules.sh
 
 echo "== [6/6] manifest + ABI check =="
-OUT_DIR="$ROOT/dist/kernel" bash kernel-ci/scripts/manifest.sh
+OUT_DIR="$ROOT/dist/kernel" bash kernel-ci/deprecat-a/scripts/manifest.sh
 OUT_DIR="$ROOT/dist/kernel" STOCK_ABI="$ROOT/kernel-ci/stock/stock_abi.json" \
   bash kernel-ci/scripts/check-abi.sh
 
