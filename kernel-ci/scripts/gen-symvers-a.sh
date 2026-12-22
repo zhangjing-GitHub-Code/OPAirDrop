@@ -20,6 +20,7 @@ import json, sys
 stock, out = sys.argv[1:3]
 d = json.load(open(stock))
 syms = dict(d.get("vendor_imports") or {})
+syms.update(d.get("system_imports") or {})
 syms.update(d.get("vendor_exports") or {})
 ml = d.get("module_layout_crc")
 if ml:

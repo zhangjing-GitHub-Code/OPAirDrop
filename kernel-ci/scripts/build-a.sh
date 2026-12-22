@@ -71,7 +71,7 @@ MK
 # wonder 的配置（Kconfig.wonder 不参与外置模块构建，用 ccflags 显式打开）
 WONDER_CFG="-DCONFIG_WONDER_SUPPORT -DCONFIG_WONDER_SYNA_SUPPORT -DCONFIG_WONDER_RX_FILTER_SUPPORT"
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" M="$WORK/wonder" \
-    KBUILD_EXTRA_SYMBOLS="$KERNEL_OUT/Module.symvers" KBUILD_MODPOST_WARN=1 \
+    KBUILD_MODPOST_WARN=1 \
     KCFLAGS="$WONDER_CFG" -j"$JOBS" modules >"$REPORT_DIR/build-a-wonder.log" 2>&1; then
     cp "$WORK/wonder/wonder.ko" "$OUT_DIR/"
     log "wonder OK"
