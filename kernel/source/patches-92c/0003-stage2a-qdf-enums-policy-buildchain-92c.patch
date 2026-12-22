@@ -1,0 +1,157 @@
+diff --git a/vendor/qcom/opensource/wlan/fw-api/fw/wmi_unified.h b/vendor/qcom/opensource/wlan/fw-api/fw/wmi_unified.h
+index 838d3ad..45645b2 100644
+--- a/vendor/qcom/opensource/wlan/fw-api/fw/wmi_unified.h
++++ b/vendor/qcom/opensource/wlan/fw-api/fw/wmi_unified.h
+@@ -16824,6 +16824,8 @@ typedef enum {
+ 
+ #define WMI_VDEV_TYPE_MESH_POINT 0x8
+ 
++#define WMI_VDEV_TYPE_WIFI_PASSTHRU 0x9
++
+ /*
+  * Param values to be sent for WMI_VDEV_PARAM_SGI command
+  * which are used in 11ax, 11be systems
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
+index c1c02fd..fc23b11 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
+@@ -721,6 +721,7 @@ struct cdp_tx_exception_metadata {
+  * @wlan_op_mode_monitor: Monitor mode
+  * @wlan_op_mode_ocb: OCB mode
+  * @wlan_op_mode_ndi: NDI mode
++ * @wlan_op_mode_passthru: Passthrough mode
+  */
+ enum wlan_op_mode {
+ 	wlan_op_mode_unknown,
+@@ -730,6 +731,7 @@ enum wlan_op_mode {
+ 	wlan_op_mode_monitor,
+ 	wlan_op_mode_ocb,
+ 	wlan_op_mode_ndi,
++	wlan_op_mode_passthru,
+ };
+ 
+ /**
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_types.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_types.h
+index 8f503f6..bd554f1 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_types.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_types.h
+@@ -728,6 +728,7 @@ typedef enum {
+  * @QDF_AHDEMO_MODE: AHDEMO mode
+  * @QDF_TDLS_MODE: TDLS device mode
+  * @QDF_NAN_DISC_MODE: NAN Discovery device mode
++ * @QDF_PASSTHRU_MODE: Passthrough mode
+  * @QDF_MAX_NO_OF_MODE: Max place holder
+  *
+  * These are generic IDs that identify the various roles
+@@ -751,6 +752,7 @@ enum QDF_OPMODE {
+ 	QDF_AHDEMO_MODE,
+ 	QDF_TDLS_MODE,
+ 	QDF_NAN_DISC_MODE,
++	QDF_PASSTHRU_MODE,
+ 
+ 	/* Add new OP Modes to qdf_opmode_str as well */
+ 
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/src/qdf_types.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/src/qdf_types.c
+index c961bf9..27a0334 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/src/qdf_types.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/src/qdf_types.c
+@@ -61,6 +61,8 @@ const char *qdf_opmode_str(const enum QDF_OPMODE opmode)
+ 		return "TDLS";
+ 	case QDF_NAN_DISC_MODE:
+ 		return "NAN";
++	case QDF_PASSTHRU_MODE:
++		return "PASSTHRU";
+ 	default:
+ 		return "Invalid operating mode";
+ 	}
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/Kbuild b/vendor/qcom/opensource/wlan/qcacld-3.0/Kbuild
+index 71310dc..58d38f5 100755
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/Kbuild
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/Kbuild
+@@ -584,6 +584,12 @@ HDD_OBJS += $(HDD_SRC_DIR)/wlan_hdd_wifi_pos_pasn.o
+ endif
+ endif
+ 
++ifeq ($(CONFIG_DRIVER_PASSTHRU_MODE), y)
++ifeq ($(CONFIG_WONDER_SUPPORT), y)
++HDD_OBJS += $(HDD_SRC_DIR)/wlan_hdd_wondertap.o
++endif
++endif
++
+ $(call add-wlan-objs,hdd,$(HDD_OBJS))
+ 
+ ###### OSIF_SYNC ########
+@@ -3551,6 +3557,8 @@ ccflags-$(CONFIG_WLAN_RESIDENT_DRIVER) += -DFEATURE_WLAN_RESIDENT_DRIVER
+ ccflags-$(CONFIG_FEATURE_GPIO_CFG) += -DWLAN_FEATURE_GPIO_CFG
+ ccflags-$(CONFIG_FEATURE_BUS_BANDWIDTH_MGR) += -DFEATURE_BUS_BANDWIDTH_MGR
+ ccflags-$(CONFIG_DP_BE_WAR) += -DDP_BE_WAR
++ccflags-$(CONFIG_WONDER_SUPPORT) += -DCONFIG_WONDER_SUPPORT
++ccflags-$(CONFIG_DRIVER_PASSTHRU_MODE) += -DDRIVER_PASSTHRU_MODE
+ 
+ ifeq ($(CONFIG_IPCIE_FW_SIM), y)
+ ccflags-y += -DCONFIG_PLD_IPCIE_FW_SIM
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/Kconfig b/vendor/qcom/opensource/wlan/qcacld-3.0/Kconfig
+index 0cf4d86..06e7a1b 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/Kconfig
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/Kconfig
+@@ -2058,4 +2058,15 @@ config DP_RX_PEEK_MSDU_DONE_WAR
+ 	default n
+ 
+ endmenu
++config DRIVER_PASSTHRU_MODE
++	bool "Enable Driver Passthrough mode"
++	default n
++
++config WONDER_SUPPORT
++	bool "Enable Wonder support"
++	depends on DRIVER_PASSTHRU_MODE
++	# Backward compatibility: passthru mode historically built wondertap pieces.
++	# Products can override to 'n' explicitly when passthru is enabled.
++	default y
++
+ endif # QCA_CLD_WLAN
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h b/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
+index 7a87d53..844676d 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
+@@ -379,6 +379,7 @@ enum policy_mgr_con_mode {
+ 	PM_NDI_MODE,
+ 	PM_NAN_DISC_MODE,
+ 	PM_LL_LT_SAP_MODE,
++	PM_PASSTHRU_MODE,
+ 	PM_MAX_NUM_OF_MODE
+ };
+ 
+@@ -547,6 +548,10 @@ enum policy_mgr_pcl_type {
+  * @PM_NDI_5_2x2:  NAN Datapath using 2x2@5 Ghz
+  * @PM_LL_LT_SAP_5_1x1: Low latency low throughput SAP using 1x1@5 Ghz
+  * @PM_LL_LT_SAP_5_2x2: Low latency low throughput SAP using 2x2@5 Ghz
++ * @PM_PASSTHRU_24_1x1_2x2: Passthrough mode connection on 2.4 GHz band
++ *   supporting both 1x1 and 2x2 spatial streams
++ * @PM_PASSTHRU_5_1x1_2x2: Passthrough mode connection on 5 GHz band
++ *   supporting both 1x1 and 2x2 spatial streams
+  * @PM_MAX_ONE_CONNECTION_MODE: Max place holder
+  *
+  * These are generic IDs that identify the various roles
+@@ -577,6 +582,8 @@ enum policy_mgr_one_connection_mode {
+ 	PM_NDI_5_2x2,
+ 	PM_LL_LT_SAP_5_1x1,
+ 	PM_LL_LT_SAP_5_2x2 = PM_LL_LT_SAP_5_1x1,
++	PM_PASSTHRU_24_1x1_2x2,
++	PM_PASSTHRU_5_1x1_2x2,
+ 
+ 	PM_MAX_ONE_CONNECTION_MODE
+ };
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/configs/config_to_feature.h b/vendor/qcom/opensource/wlan/qcacld-3.0/configs/config_to_feature.h
+index c05860d..8dd6856 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/configs/config_to_feature.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/configs/config_to_feature.h
+@@ -2967,4 +2967,8 @@
+ #define QDF_MAX_NO_OF_SAP_MODE CONFIG_QDF_MAX_NO_OF_SAP_MODE
+ #endif
+ 
++#if IS_ENABLED(CONFIG_WONDER_SUPPORT) && defined(CONFIG_DRIVER_PASSTHRU_MODE)
++#define DRIVER_PASSTHRU_MODE (1)
++#endif
++
+ #endif /* CONFIG_TO_FEATURE_H */

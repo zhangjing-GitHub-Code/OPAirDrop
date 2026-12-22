@@ -10,12 +10,20 @@
 #   1. 先打编号补丁（上下文是上游原文）
 #   2. 再铺 overlay（driver/ 最终全文 + wonder/ + provider/ + wondertap.h）
 #
-# 92C 跳过项（不 rebase 补丁，改由配置片段提供等价设置）：
+# 92C 重基线补丁（kernel/source/patches-92c/）：
+#   上游 patches/ 的上下文是 6.6（sun）树；92C（6.1.118）结构不同，逐 hunk rebase 后
+#   放在 patches-92c/。本脚本按编号前缀自动替换：patches/NNNN-*.patch 若存在
+#   patches-92c/NNNN-*.patch，则跳过上游版、改打 92C 版（一个编号一个替换文件）。
+#   这样 G0-G5 可以按组逐段推进，不需要在脚本里硬编码补丁级跳过表。
+#
+# 92C 跳过项（按用户拍板，不 rebase）：
 #   0001  被 0003 包含
+#   0002  92C 的 build_with_bazel.py 查询格式已不同；暂不改 Bazel 目标
 #   0004  目标是 sun_perf.config；92C 无此文件，MAC80211_RC 由 config fragment 提供
 #   0009  92C 的 oplus_modules_variant.bzl 已是 pineapple/gki
 #   0011  目标是 sun_gki_peach-v2_defconfig；92C 用 pineapple_gki_kiwi-v2_defconfig，
 #         PASSTHRU/WONDER 由 config fragment 提供
+#   0012  保留 stock mac80211，0012 留作备选（待真机验证）
 #   0007-session-dp-candidate  废弃候选
 #
 # 容错：补丁失败只记录、不中止（后续 qca 编译会依赖，先记录）。
@@ -33,10 +41,12 @@ record() { echo "$*" | tee -a "$REPORT"; }
 
 # 1. patches first
 PATCH_DIR="$SRC/patches"
+PATCH92_DIR="$SRC/patches-92c"
 applied=0; failed=0; skipped=0
 for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
     [ -e "$patch" ] || continue
     base=$(basename "$patch")
+    num=${base%%-*}
     case "$base" in
         0007-session-dp-candidate.patch)
             record "skip  $base (candidate)"
@@ -46,6 +56,9 @@ for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
                 record "skip  $base (contained in 0003)"
                 skipped=$((skipped + 1)); continue
             fi ;;
+        0002-*)
+            record "skip  $base (92C build_with_bazel.py query differs; Bazel target changes deferred)"
+            skipped=$((skipped + 1)); continue ;;
         0004-*)
             record "skip  $base (92C has no sun_perf.config; MAC80211_RC set by config fragment)"
             skipped=$((skipped + 1)); continue ;;
@@ -55,7 +68,20 @@ for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
         0011-*)
             record "skip  $base (92C target is pineapple_gki_kiwi-v2_defconfig; PASSTHRU/WONDER set by config fragment)"
             skipped=$((skipped + 1)); continue ;;
+        0012-*)
+            record "skip  $base (keep stock mac80211; 0012 kept as fallback)"
+            skipped=$((skipped + 1)); continue ;;
     esac
+    # 92C rebased replacement: one file per number, same numbering.
+    rebased=""
+    for cand in "$PATCH92_DIR/$num"-*.patch; do
+        [ -e "$cand" ] && rebased="$cand"
+    done
+    if [ -n "$rebased" ]; then
+        record "repl  $base -> patches-92c/$(basename "$rebased")"
+        patch="$rebased"
+        base=$(basename "$patch")
+    fi
     case "$base" in
         0004-*|0012-*) root="$DEST/kernel_platform/msm-kernel" ;;
         *)             root="$DEST" ;;

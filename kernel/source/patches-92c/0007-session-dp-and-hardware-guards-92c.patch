@@ -1,0 +1,62 @@
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
+index fc23b11..e41d7af 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/inc/cdp_txrx_cmn_struct.h
+@@ -1431,6 +1431,7 @@ enum cdp_pdev_param_type {
+  * @cdp_vdev_param_dscp_tid_map_id: set dscp to tid map id
+  * @cdp_vdev_param_mcast_vdev: set mcast vdev params
+  * @cdp_vdev_param_wrap: qwrap ap vap
++ * @cdp_passthru_vdev_freq: passthru vdev frequency
+  *
+  * @cdp_pdev_param_dbg_snf: Enable debug sniffer feature
+  * @cdp_pdev_param_bpr_enable: Enable bcast probe feature
+@@ -1534,6 +1535,7 @@ typedef union cdp_config_param_t {
+ 	uint8_t cdp_vdev_param_dscp_tid_map_id;
+ 	bool cdp_vdev_param_mcast_vdev;
+ 	bool cdp_vdev_param_wrap;
++	qdf_freq_t cdp_passthru_vdev_freq;
+ 
+ 	/* pdev params */
+ 	bool cdp_pdev_param_cptr_latcy;
+@@ -1704,6 +1706,7 @@ enum cdp_pdev_bpr_param {
+  * @CDP_ENABLE_TRAFFIC_END_INDICATION: enable/disable traffic end indication
+  * @CDP_VDEV_TX_TO_FW: Set to_fw bit for tx packets for the vdev
+  * @CDP_VDEV_SET_MAC_ADDR: Set mac address for vdev
++ * @CDP_VDEV_SET_PASSTHRU_FREQ: set passthru vdev frequency
+  */
+ enum cdp_vdev_param_type {
+ 	CDP_ENABLE_NAWDS,
+@@ -1755,6 +1758,7 @@ enum cdp_vdev_param_type {
+ 	CDP_VDEV_TX_TO_FW,
+ #endif
+ 	CDP_VDEV_SET_MAC_ADDR,
++	CDP_VDEV_SET_PASSTHRU_FREQ,
+ };
+ 
+ /**
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
+index ee9b4e2..49c7ef7 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
+@@ -4303,6 +4303,9 @@ struct dp_vdev {
+ 	/* configuration for tx latency stats */
+ 	struct dp_tx_latency_config tx_latency_cfg;
+ #endif
++#ifdef DRIVER_PASSTHRU_MODE
++	qdf_freq_t passthru_freq;
++#endif
+ };
+ 
+ enum {
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h b/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
+index 844676d..8bb2f04 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
+@@ -369,6 +369,7 @@ enum policy_mgr_conc_priority_mode {
+  * @PM_NDI_MODE: NDI mode
+  * @PM_NAN_DISC_MODE: NAN Discovery mode
+  * @PM_LL_LT_SAP_MODE: Low latency low throughput SAP
++ * @PM_PASSTHRU_MODE: Passthrough mode
+  * @PM_MAX_NUM_OF_MODE: max value place holder
+  */
+ enum policy_mgr_con_mode {

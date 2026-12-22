@@ -12,6 +12,7 @@
 | `wonder/` | wonder 驱动与 mac80211 接口，23 个文件（`include/wonder/wondertap.h` 为唯一权威头文件） |
 | `provider/` | provider 与绑定探针，3 个文件；Bazel 目标 `//opairshare-route-b-provider:opairshare_wonder_provider`、`:opairshare_route_b_probe` |
 | `patches/` | 12 个编号补丁（`0001`–`0012`）+ 废弃候选 `0007-session-dp-candidate.patch` |
+| `patches-92c/` | SM8650 / 6.1.118（92C）重基线补丁；按编号替换 `patches/` 同编号补丁，由 `kernel-ci/scripts/prepare-a.sh` 自动选用（见该目录 README） |
 | `expected-files.txt` / `expected-absent.txt` | 119 个改动文件清单 / 2 个故意不复现的死文件（附 sha256），供 `verify-reproduce.sh` 比对 |
 | `../../tools/kernel/` | 唯一权威构建与同步脚本（原 `source/tools/` 重复副本已移除） |
 
