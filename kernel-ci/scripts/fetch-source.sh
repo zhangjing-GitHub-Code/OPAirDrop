@@ -120,7 +120,10 @@ if has modules; then
     git -C "$MOD_DEST" sparse-checkout init --cone 2>/dev/null || true
     git -C "$MOD_DEST" sparse-checkout set \
         vendor/qcom/opensource/wlan \
+        vendor/qcom/opensource/display-drivers \
         vendor/oplus/kernel \
+        vendor/oplus/secure \
+        vendor/oplus/hardware \
         kernel_platform/oplus \
         kernel_platform/build \
         kernel_platform/tools \
