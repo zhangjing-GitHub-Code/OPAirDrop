@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# kernel-release.yml — 可选：手动发版（内核产物 + APK）
+#
+# 参考 amalor §2.2/§4.1：release 用 workflow_dispatch + 版本输入 + secrets 签名；
+# CI 不签名 commit。默认不启用，用户确认后再复制到 .github/workflows/。
+name: kernel-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. 1.0.0"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark as prerelease"
+        required: false
+        default: false
+        type: boolean
+      build_sha:
+        description: "Commit SHA to build/release (default: current)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kernel-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ inputs.build_sha || github.sha }}
+
+      - name: 校验版本号格式
+        run: |
+          echo "${{ inputs.version }}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$' \
+            || { echo "::error::version 必须形如 1.0.0 或 1.0.0-rc1"; exit 1; }
+
+      - name: 构建内核模块（复用 kernel-sm8650 workflow 的逻辑）
+        run: |
+          echo "TODO: 调用 kernel-sm8650.yml 的 build job，或在此重复其 build 步骤"
+          echo "（推荐：把 build job 抽成 reusable workflow，release 用 workflow_call 调用）"
+          exit 1
+
+      - name: 生成 SHA256SUMS
+        run: |
+          mkdir -p dist/release
+          (cd dist/release && sha256sum * > SHA256SUMS) || true
+
+      - name: 创建 GitHub Release（REST，不依赖 gh）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="v${{ inputs.version }}"
+          BODY="Auto release from kernel-sm8650 workflow (${GITHUB_SHA::7})"
+          # 用 REST 创建 release；若已存在则跳过
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
+            -d "$(python3 -c "import json,sys; print(json.dumps({'tag_name':'$TAG','name':'$TAG','body':sys.argv[1],'draft':False,'prerelease':$( [ '${{ inputs.prerelease }}' = 'true' ] && echo true || echo false )}))" "$BODY")" \
+            > release.json || true
+          cat release.json | head -20

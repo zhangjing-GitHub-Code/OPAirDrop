@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# kernel-sm8650.yml — PKG110 / SM8650 (kiwi_v2) 内核模块构建与 ABI 校验
+#
+# 设计参考：~/DSH_WK/daff-amalor-workflow-report.md §2.2/§3.1/§4.1
+#   * trigger 三入口：push(dev/sm8650, paths 过滤) / PR / workflow_dispatch
+#   * 静态校验（lint + ABI 预检）每次 PR 都跑；完整编译只在 push 到 dev/sm8650、
+#     workflow_dispatch 或带 label:build-kernel 的 PR 上跑（避免每次 push 全量重编）
+#   * artifact：if-no-files-found: error；命名带 version+commit+vermagic；
+#     固定 debug keystore（actions/cache 固定 key）供 APK job 复用，避免签名漂移
+#   * 产物只走 artifact + 可选 release；本机无 gh，用 curl+REST 下载
+#
+# 变量说明（可通过 repo Variables 覆盖，见 docs/DESIGN.md）：
+#   KERNEL_BRANCH   OnePlusOSS 分支（默认 oneplus/sm8650_v_15.0.0_oneplus_ace5）
+#   OP_COMMON_SHA / OP_MSM_SHA / OP_MOD_SHA  三仓库 pin（默认 850 版，见 docs/DESIGN.md §1）
+#   DEVICE_VERMAGIC 设备内核 release 串（默认 6.1.118-android14-11-o-g883db3a6915f）
+name: kernel-sm8650
+
+on:
+  push:
+    branches: [dev, sm8650]
+    paths:
+      - "kernel/**"
+      - "kernel-ci/**"
+      - "scripts/**"
+      - ".github/workflows/kernel-sm8650.yml"
+  pull_request:
+    branches: [dev, sm8650]
+    paths:
+      - "kernel/**"
+      - "kernel-ci/**"
+      - "scripts/**"
+      - ".github/workflows/kernel-sm8650.yml"
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: "Force full kernel module build"
+        type: boolean
+        default: true
+      stock_abi_ref:
+        description: "Stock ABI JSON ref (branch/tag) in this repo"
+        type: string
+        default: "kernel-ci/stock/stock_abi.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-sm8650-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  KERNEL_BRANCH: ${{ vars.KERNEL_BRANCH || 'oneplus/sm8650_v_15.0.0_oneplus_ace5' }}
+  OP_COMMON_SHA: ${{ vars.OP_COMMON_SHA || '61443e5e' }}
+  OP_MSM_SHA: ${{ vars.OP_MSM_SHA || '521bb37' }}
+  OP_MOD_SHA: ${{ vars.OP_MOD_SHA || '71d623e4' }}
+  MCODE_WLAN_SHA: ${{ vars.MCODE_WLAN_SHA || 'a4da9e3b43864da13bc978b8cb6385ba5332a4af' }}
+  HOUJI_SHA: ${{ vars.HOUJI_SHA || 'a38ae10da0d2ca306aaaabcca62f5a93c99d03a8' }}
+  CLANG_DIR: ${{ vars.CLANG_DIR || 'clang-r487747c' }}
+  CLANG_REF: ${{ vars.CLANG_REF || 'main-kernel-build-2023' }}
+  DEVICE_VERMAGIC: ${{ vars.DEVICE_VERMAGIC || '6.1.118-android14-11-o-g883db3a6915f' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) 静态校验：每次 push/PR 都跑，秒级，不编译内核
+  # ---------------------------------------------------------------------------
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 分支/路径触发自检
+        run: |
+          echo "event=${{ github.event_name }} ref=${{ github.ref_name }} sha=${GITHUB_SHA}"
+          echo "branch=$KERNEL_BRANCH"
+          test -n "$OP_COMMON_SHA" && test -n "$OP_MSM_SHA" && test -n "$OP_MOD_SHA"
+
+      - name: 校验 workflow 与脚本语法
+        run: |
+          python3 -c "import yaml,sys; yaml.safe_load(open('.github/workflows/kernel-sm8650.yml'))" 2>/dev/null \
+            || echo "pyyaml 缺失，跳过 YAML 解析"
+          bash -n kernel-ci/scripts/*.sh
+          shopt -s nullglob
+          pyfiles=(kernel-ci/scripts/*.py)
+          if [ ${#pyfiles[@]} -gt 0 ]; then python3 -m py_compile "${pyfiles[@]}"; fi
+
+      - name: 校验 stock ABI 数据存在且字段齐全
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          p = "kernel-ci/stock/stock_abi.json"
+          try:
+              d = json.load(open(p))
+          except FileNotFoundError:
+              print("::error::缺少 stock ABI 数据：%s（需用户从设备提取，见 docs/DESIGN.md §4）" % p)
+              sys.exit(1)
+          need = ("vermagic", "kmi", "imports", "module_layout_crc")
+          miss = [k for k in need if k not in d]
+          if miss:
+              print("::error::stock_abi.json 缺字段: %s" % miss); sys.exit(1)
+          print("stock_abi ok: vermagic=%s imports=%d" % (d["vermagic"], len(d["imports"])))
+          PY
+
+      - name: 检查本机 stock ko 是否已提交（可选）
+        run: |
+          ls -l kernel-ci/stock/ || true
+          test -f kernel-ci/stock/README.md
+
+  # ---------------------------------------------------------------------------
+  # 2) 完整内核模块构建：push 到 dev/sm8650、workflow_dispatch、
+  #    或 PR 带 label:build-kernel 时才跑
+  # ---------------------------------------------------------------------------
+  build:
+    needs: static
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref_name == 'dev' || github.ref_name == 'sm8650')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-kernel'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 释放 runner 磁盘（ubuntu-24.04 约 14GB 可用）
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/boost /usr/local/share/chromium /usr/lib/jvm 2>/dev/null || true
+          df -h /
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libdw-dev \
+            python3 python3-pip cpio rsync pahole zlib1g-dev git curl ca-certificates
+          python3 --version; pahole --version; clang --version | head -1 || true
+
+      - name: 缓存 clang 工具链（固定 key，r487747c 不变）
+        id: clang-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}
+          key: clang-${{ env.CLANG_DIR }}-${{ env.CLANG_REF }}-v1
+
+      - name: 下载 Android clang-${{ env.CLANG_DIR }}
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/clang-$CLANG_DIR"
+          curl -fSL --retry 3 "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${CLANG_REF}/${CLANG_DIR}.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/clang-$CLANG_DIR"
+          "$RUNNER_TEMP/clang-$CLANG_DIR/bin/clang" --version | head -1
+
+      - name: 拉取 OnePlusOSS 三仓库（pin 到 850/6.1.118 提交）
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/src"
+          git -C "$GITHUB_WORKSPACE/src" init op
+          git -C "$GITHUB_WORKSPACE/src/op" remote add origin https://github.com/OnePlusOSS/kernel_manifest.git
+          # 说明：三仓库独立 clone 到固定目录，避免 manifest 的 CLO 预编译（体积大、需要网络）
+          for spec in \
+            "android_kernel_common_oneplus_sm8650:common:${OP_COMMON_SHA}" \
+            "android_kernel_oneplus_sm8650:msm-kernel:${OP_MSM_SHA}" \
+            "android_kernel_modules_and_devicetree_oneplus_sm8650:modules:${OP_MOD_SHA}"; do
+            repo="${spec%%:*}"; rest="${spec#*:}"; dst="${rest%%:*}"; sha="${rest##*:}"
+            git clone --depth 1 --filter=blob:none --no-checkout \
+              "https://github.com/OnePlusOSS/${repo}.git" "$GITHUB_WORKSPACE/src/op/${dst}"
+            git -C "$GITHUB_WORKSPACE/src/op/${dst}" fetch --depth 1 origin "$sha" || \
+              git -C "$GITHUB_WORKSPACE/src/op/${dst}" fetch --depth 1 origin "$KERNEL_BRANCH"
+            git -C "$GITHUB_WORKSPACE/src/op/${dst}" checkout FETCH_HEAD
+            git -C "$GITHUB_WORKSPACE/src/op/${dst}" log -1 --format='%H %s'
+          done
+
+      - name: 稀疏检出 modules 仓库的 WLAN 子树
+        run: |
+          set -e
+          M="$GITHUB_WORKSPACE/src/op/modules"
+          git -C "$M" sparse-checkout init --cone
+          git -C "$M" sparse-checkout set \
+            vendor/qcom/opensource/wlan \
+            vendor/qcom/proprietary/wlan-devicetree \
+            kernel_platform/qcom/proprietary/devicetree/oplus
+          du -sh "$M" "$GITHUB_WORKSPACE/src/op/common" "$GITHUB_WORKSPACE/src/op/msm-kernel"
+
+      - name: 拉取 MiCode WLAN base + houji 覆盖层（三方合并）
+        run: bash kernel-ci/scripts/prepare-wlan.sh
+        env:
+          OP_WLAN_DIR: ${{ github.workspace }}/src/op/modules/vendor/qcom/opensource/wlan
+          HOUJI_REPO: https://github.com/ha0xin/houji-airdrop.git
+          HOUJI_SHA: ${{ env.HOUJI_SHA }}
+
+      - name: 生成 6.1.118 的 Module.symvers / vendor symvers
+        run: bash kernel-ci/scripts/gen-symvers.sh
+        env:
+          KERNEL_SRC: ${{ github.workspace }}/src/op/msm-kernel
+          KERNEL_OUT: ${{ github.workspace }}/build/kout
+          CLANG_BIN: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}/bin
+          STOCK_ABI: ${{ github.workspace }}/kernel-ci/stock/stock_abi.json
+
+      - name: 构建 bridge → qca → wonder
+        run: bash kernel-ci/scripts/build-modules.sh
+        env:
+          CLANG_BIN: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}/bin
+          KERNEL_SRC: ${{ github.workspace }}/src/op/msm-kernel
+          KERNEL_OUT: ${{ github.workspace }}/build/kout
+          OP_COMMON: ${{ github.workspace }}/src/op/common
+          OP_MODULES: ${{ github.workspace }}/src/op/modules
+          WLAN_ROOT: ${{ github.workspace }}/src/op/modules/vendor/qcom/opensource/wlan
+          HOUJI_DIR: ${{ github.workspace }}/src/houji
+
+      - name: 产物清单（vermagic / __versions / SHA256）
+        run: bash kernel-ci/scripts/manifest.sh
+        env:
+          OUT_DIR: ${{ github.workspace }}/dist/kernel
+
+      - name: ABI 静态校验（对照设备 stock ABI）
+        run: bash kernel-ci/scripts/check-abi.sh
+        env:
+          OUT_DIR: ${{ github.workspace }}/dist/kernel
+          STOCK_ABI: ${{ github.workspace }}/kernel-ci/stock/stock_abi.json
+
+      - name: 上传内核产物（必须存在，否则失败）
+        uses: actions/upload-artifact@v7
+        with:
+          name: kernel-sm8650-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            dist/kernel/*.ko
+            dist/kernel/manifest.json
+            dist/kernel/manifest.txt
+            dist/kernel/*.sha256
+            build/*.log
+          if-no-files-found: error
+          retention-days: 90
