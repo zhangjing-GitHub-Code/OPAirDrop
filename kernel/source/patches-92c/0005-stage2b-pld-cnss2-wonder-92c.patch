@@ -1,0 +1,91 @@
+diff --git a/vendor/qcom/opensource/wlan/platform/inc/cnss2.h b/vendor/qcom/opensource/wlan/platform/inc/cnss2.h
+index d1d2535..ebd5ace 100644
+--- a/vendor/qcom/opensource/wlan/platform/inc/cnss2.h
++++ b/vendor/qcom/opensource/wlan/platform/inc/cnss2.h
+@@ -467,4 +467,6 @@ extern int cnss_register_driver_async_data_cb(struct device *dev, void *cb_ctx,
+ 					      int (*cb)(void *ctx,
+ 					      uint16_t type, void *event,
+ 					      int event_len));
++/* Provided by opairshare_wonder_provider.ko (route A); declared only here. */
++extern int cnss_set_vendor_wonder_priv_data(const void *priv_data);
+ #endif /* _NET_CNSS2_H */
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/inc/pld_common.h b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/inc/pld_common.h
+index d04d286..553b0e9 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/inc/pld_common.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/inc/pld_common.h
+@@ -2127,4 +2127,21 @@ void pld_audio_smmu_unmap(struct device *dev, dma_addr_t iova, size_t size)
+ {
+ }
+ #endif
++
++#ifdef DRIVER_PASSTHRU_MODE
++/**
++ * pld_set_vendor_wonder_priv_data()- Set vendor wondertap priv data
++ * @dev: pointer to device
++ * @priv_data: pointer to private data
++ *
++ * Return: 0 on success else failure code
++ */
++int pld_set_vendor_wonder_priv_data(struct device *dev, const void *priv_data);
++#else
++static inline
++int pld_set_vendor_wonder_priv_data(struct device *dev, const void *priv_data)
++{
++	return 0;
++}
++#endif
+ #endif
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_common.c b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_common.c
+index 970d47c..e158552 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_common.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_common.c
+@@ -2847,3 +2847,20 @@ void pld_audio_smmu_unmap(struct device *dev, dma_addr_t iova, size_t size)
+ 	}
+ }
+ #endif
++
++#ifdef DRIVER_PASSTHRU_MODE
++int pld_set_vendor_wonder_priv_data(struct device *dev, const void *priv_data)
++{
++	int ret;
++
++	switch (pld_get_bus_type(dev)) {
++	case PLD_BUS_TYPE_PCIE:
++		ret = pld_pcie_set_vendor_wonder_priv_data(priv_data);
++		break;
++	default:
++		return -EOPNOTSUPP;
++	}
++
++	return ret;
++}
++#endif
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.h b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.h
+index 6ace9e0..339e50b 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.h
+@@ -101,6 +101,12 @@ static inline int pld_pcie_wlan_hw_enable(void)
+ 	return 0;
+ }
+ 
++static inline
++int pld_pcie_set_vendor_wonder_priv_data(const void *priv_data)
++{
++	return -EINVAL;
++}
++
+ #else
+ 
+ /**
+@@ -995,5 +1001,11 @@ void pld_pcie_audio_smmu_unmap(struct device *dev, dma_addr_t iova, size_t size)
+ {
+ }
+ #endif
++
++static inline
++int pld_pcie_set_vendor_wonder_priv_data(const void *priv_data)
++{
++	return cnss_set_vendor_wonder_priv_data(priv_data);
++}
+ #endif
+ #endif

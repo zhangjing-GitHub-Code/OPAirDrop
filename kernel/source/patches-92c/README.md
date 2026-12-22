@@ -18,6 +18,7 @@ hunk 无法直接应用。本目录存放**按 92C 重写后**的补丁，按编
 | 文件 | 覆盖分组 | 说明 |
 |---|---|---|
 | `0003-stage2a-qdf-enums-policy-buildchain-92c.patch` | G0 + G1 | 8 文件：Kbuild/Kconfig/config_to_feature（92C 结构重写）、WMI/QDF/CDP/DP 枚举（原样可应用）、policy 枚举（偏移） |
+| `0005-stage2b-pld-cnss2-wonder-92c.patch` | G2 | 4 文件：`pld_common.h`/`pld_common.c` 的 pld 桥（原 hunk 内容，92C 偏移）、`pld_pcie.h` 两分支 `pld_pcie_set_vendor_wonder_priv_data`（按 92C 结构重写）、`platform/inc/cnss2.h` 仅加 `cnss_set_vendor_wonder_priv_data` 声明。**provider 方案**：跳过 cnss2/main.c、cnss_common.h、wonder/main.c 的 hunk |
 | `0007-session-dp-and-hardware-guards-92c.patch` | G1（部分） | 3 文件：cdp 字段/枚举注释（G1）、dp_types `passthru_freq`（G1）、policy 注释（G1）。G3-G5 的 0007 hunk 待后续组追加 |
 
 ## 注意
@@ -27,3 +28,8 @@ hunk 无法直接应用。本目录存放**按 92C 重写后**的补丁，按编
 - 0003 的 `Kconfig` 两个 config 插在 `endif # QCA_CLD_WLAN` 前；`config_to_feature.h` 的宏
   插在 `#endif /* CONFIG_TO_FEATURE_H */` 前。
 - 0007 的 G1 部分（cdp/dp_types/policy 注释）在 92C 上原 hunk 因上下文不同失败，已按 92C 结构重写。
+- 0005 走 provider 方案（用户拍板）：`opairshare_wonder_provider.ko` 自己创建
+  `qcom,cnss-vendor-wlan-wonder` 平台设备并导出 `cnss_set_vendor_wonder_priv_data`；
+  92C 版 0005 只保留 pld 桥和 `cnss2.h` 的**声明**（不定义），cnss2/main.c、
+  cnss_common.h、wonder/main.c 的 hunk 全部跳过（wonder/main.c 是 overlay 文件，已是
+  0005 应用后的最终形态）。
