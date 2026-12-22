@@ -120,6 +120,5 @@ fi
 
 if [ -s "$CONFLICTS" ]; then
     echo "::warning::三方合并有 $(wc -l < "$CONFLICTS") 个冲突文件（已按 MERGE_ON_CONFLICT=${MERGE_ON_CONFLICT:-theirs} 处理，见 $CONFLICTS）"
-    cp "$CONFLICTS" "$WORK/conflicts.txt"
 fi
 echo "MERGE_OK conflicts=$(wc -l < "$CONFLICTS") new=$(wc -l < "$NEW_FILES")"
