@@ -60,3 +60,42 @@ index 844676d..8bb2f04 100644
   * @PM_MAX_NUM_OF_MODE: max value place holder
   */
  enum policy_mgr_con_mode {
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h
+index 8dbed1c..53c2a4d 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h
+@@ -39,6 +39,8 @@ struct hdd_wondertap_context {
+ 	bool is_frame_filter_set;
+ 	uint8_t frame_filter;
+ 	uint64_t magic;
++	uint8_t vdev_id;
++	bool vdev_is_up;
+ };
+ 
+ /**
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_main.c b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+index 0205523..6636708 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+@@ -9707,7 +9707,8 @@ hdd_monitor_mode_disable_and_delete(struct wlan_hdd_link_info *link_info)
+ 	status = hdd_monitor_mode_vdev_status(adapter);
+ 	if (QDF_IS_STATUS_ERROR(status))
+ 		hdd_err_rl("stop failed montior mode");
+-	sme_delete_mon_session(hdd_ctx->mac_handle, link_info->vdev_id);
++	sme_delete_pe_session(hdd_ctx->mac_handle, link_info->vdev_id,
++			      QDF_MONITOR_MODE);
+ }
+ 
+ static void
+@@ -18104,8 +18105,9 @@ int hdd_register_cb(struct hdd_context *hdd_ctx)
+ 					   hdd_common_roam_callback);
+ 
+ 	sme_set_roam_scan_ch_event_cb(mac_handle, hdd_get_roam_scan_ch_cb);
+-	status = sme_set_monitor_mode_cb(mac_handle,
+-					 hdd_sme_monitor_mode_callback);
++	status = sme_set_op_mode_cb(mac_handle,
++				    hdd_sme_monitor_mode_callback,
++				    hdd_sme_passthrough_mode_callback);
+ 	if (QDF_IS_STATUS_ERROR(status))
+ 		hdd_err_rl("Register monitor mode callback failed");
+ 
