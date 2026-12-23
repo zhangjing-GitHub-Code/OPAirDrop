@@ -40,7 +40,8 @@ if [ ! -f "$WORK/provider/Module.symvers" ]; then
     log "ERROR: $WORK/provider/Module.symvers 不存在；请先构建 provider（build-a.sh 的 provider 步骤）"
     exit 1
 fi
-if [ "$QCA_MODPOST_WARN" = "1" ]; then EXTRA="$EXTRA KBUILD_MODPOST_WARN=1"; else EXTRA="${EXTRA:-}"; fi
+EXTRA=""
+if [ "$QCA_MODPOST_WARN" = "1" ]; then EXTRA="KBUILD_MODPOST_WARN=1"; fi
 
 if [ "$QCA_COPY_TREE" = "1" ]; then
     log "copy vendor/qcom/opensource/wlan -> $WORK/qca/wlan（保留 api/cmn symlink）"
@@ -57,6 +58,18 @@ KCFLAGS_OPT=""
 [ "$QCA_NO_WERROR" = "1" ] && KCFLAGS_OPT="-Wno-error"
 [ -n "$QCA_KCFLAGS" ] && KCFLAGS_OPT="$KCFLAGS_OPT $QCA_KCFLAGS"
 
+# 92C qcacld-3.0/Kbuild 的外部模块契约：
+#   WLAN_ROOT            = qcacld-3.0 目录（configs/ 与 Kbuild 都在这里）
+#   WLAN_COMMON_INC      = qca-wifi-host-cmn（cmn -> ../qca-wifi-host-cmn 符号链接）
+#   WLAN_FW_API          = wlan/fw-api（api -> ../fw-api 符号链接）
+#   WLAN_PLATFORM_INC    = wlan/platform/inc（CONFIG_CNSS_OUT_OF_TREE 需要）
+#   DATA_IPA_INC/UAPI    = dataipa 的 msm include（CONFIG_IPA_OUT_OF_TREE 需要）
+IPA_INC="$DEST/vendor/qcom/opensource/dataipa/drivers/platform/msm/include"
+if [ ! -d "$IPA_INC" ]; then
+    log "ERROR: dataipa include 不存在：$IPA_INC（fetch-source.sh 需要 sparse vendor/qcom/opensource/dataipa）"
+    exit 1
+fi
+
 log "== qca (qcacld-3.0) =="
 # shellcheck disable=SC2086
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
@@ -65,15 +78,26 @@ if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     WLAN_COMMON_ROOT=cmn \
     WLAN_COMMON_INC="$W/cmn" \
     WLAN_FW_API="$QROOT/fw-api" \
+    WLAN_PLATFORM_INC="$QROOT/platform/inc" \
     WLAN_PROFILE=pineapple_gki_kiwi-v2 \
     MODNAME=qca_cld3_kiwi_v2 \
     DEVNAME=kiwi_v2 \
+    CHIP_NAME=kiwi_v2 \
     DYNAMIC_SINGLE_CHIP=kiwi_v2 \
     MULTI_IF_NAME=kiwi_v2 \
     WLAN_CTRL_NAME=wlan \
-    DATA_IPA_INC="$DEST/vendor/qcom/opensource/dataipa/drivers/platform/msm/include" \
+    DATA_IPA_INC="$IPA_INC" \
+    DATA_IPA_UAPI_INC="$IPA_INC/uapi" \
     CONFIG_QCA_CLD_WLAN=m \
+    CONFIG_ARCH_PINEAPPLE=y \
     CONFIG_IPA_OUT_OF_TREE=y \
+    CONFIG_BUS_AUTO_SUSPEND=y \
+    CONFIG_CNSS_OUT_OF_TREE=y \
+    CONFIG_CNSS2=m \
+    CONFIG_CNSS2_QMI=y \
+    CONFIG_CNSS_GENL=m \
+    CONFIG_CNSS_UTILS=m \
+    CONFIG_WCNSS_MEM_PRE_ALLOC=m \
     CONFIG_DRIVER_PASSTHRU_MODE=y \
     CONFIG_WONDER_SUPPORT=y \
     KBUILD_EXTRA_SYMBOLS="$WORK/provider/Module.symvers" \
