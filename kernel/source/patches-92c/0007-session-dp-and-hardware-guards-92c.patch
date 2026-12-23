@@ -34,8 +34,91 @@ index fc23b11..e41d7af 100644
  };
  
  /**
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_main.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_main.c
+index 3544a45..1a52201 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_main.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_main.c
+@@ -4819,8 +4819,14 @@ static QDF_STATUS dp_vdev_attach_wifi3(struct cdp_soc_t *cdp_soc,
+ 		return QDF_STATUS_E_FAILURE;
+ 	}
+ 
+-	vdev->tx_encap_type = wlan_cfg_pkt_type(soc->wlan_cfg_ctx);
+-	vdev->rx_decap_type = wlan_cfg_pkt_type(soc->wlan_cfg_ctx);
++	if (vdev->opmode != wlan_op_mode_passthru) {
++		vdev->tx_encap_type = wlan_cfg_pkt_type(soc->wlan_cfg_ctx);
++		vdev->rx_decap_type = wlan_cfg_pkt_type(soc->wlan_cfg_ctx);
++	} else {
++		vdev->tx_encap_type = htt_cmn_pkt_type_raw;
++		vdev->rx_decap_type = htt_cmn_pkt_type_raw;
++	}
++
+ 	vdev->dscp_tid_map_id = 0;
+ 	vdev->mcast_enhancement_en = 0;
+ 	vdev->igmp_mcast_enhanc_en = 0;
+@@ -4889,6 +4895,9 @@ static inline void dp_vdev_fetch_tx_handler(struct dp_vdev *vdev,
+ 		 (vdev->opmode == wlan_op_mode_ap)) {
+ 		ctx->tx = dp_tx_send_vdev_id_check;
+ 		ctx->tx_fast = dp_tx_send_vdev_id_check;
++	} else if (vdev->opmode == wlan_op_mode_passthru) {
++		ctx->tx = dp_tx_send_passthru;
++		ctx->tx_fast = soc->arch_ops.dp_tx_send_fast;
+ 	} else {
+ 		ctx->tx = dp_tx_send;
+ 		ctx->tx_fast = soc->arch_ops.dp_tx_send_fast;
+@@ -8702,6 +8711,19 @@ static QDF_STATUS dp_get_vdev_param(struct cdp_soc_t *cdp_soc, uint8_t vdev_id,
+ 	return QDF_STATUS_SUCCESS;
+ }
+ 
++#ifdef DRIVER_PASSTHRU_MODE
++static inline
++void dp_set_passthru_vdev_freq(struct dp_vdev *vdev, qdf_freq_t freq)
++{
++	vdev->passthru_freq = freq;
++}
++#else
++static inline
++void dp_set_passthru_vdev_freq(struct dp_vdev *vdev, qdf_freq_t freq)
++{
++}
++#endif
++
+ /**
+  * dp_set_vdev_param() - function to set parameters in vdev
+  * @cdp_soc: DP soc handle
+@@ -8873,6 +8895,11 @@ dp_set_vdev_param(struct cdp_soc_t *cdp_soc, uint8_t vdev_id,
+ 		qdf_mem_copy(&vdev->mac_addr.raw[0], val.mac_addr,
+ 			     QDF_MAC_ADDR_SIZE);
+ 		break;
++	case CDP_VDEV_SET_PASSTHRU_FREQ:
++		if (vdev->opmode == wlan_op_mode_passthru)
++			dp_set_passthru_vdev_freq(vdev,
++						  val.cdp_passthru_vdev_freq);
++		break;
+ 	default:
+ 		break;
+ 	}
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_stats.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_stats.c
+index 8437f3c..48741c6 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_stats.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_stats.c
+@@ -10507,3 +10507,15 @@ void dp_print_per_link_stats(struct cdp_soc_t *soc_hdl, uint8_t vdev_id)
+ {
+ }
+ #endif /* CONFIG_AP_PLATFORM */
++
++#ifndef QCA_DP_PROTOCOL_STATS
++/*
++ * 92C has no QCA_DP_PROTOCOL_STATS. The 6.6 overlay dp_tx.c/dp_be_tx.c call
++ * dp_tx_update_proto_stats() unconditionally, so provide the same empty
++ * fallback the 6.6 tree compiles when the feature is off.
++ */
++void dp_tx_update_proto_stats(struct dp_vdev *vdev, qdf_nbuf_t nbuf,
++			      uint8_t ring_id, uint8_t level)
++{
++}
++#endif
 diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
-index ee9b4e2..49c7ef7 100644
+index ee9b4e2..a819eaf 100644
 --- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
 +++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_types.h
 @@ -4303,6 +4303,9 @@ struct dp_vdev {
@@ -48,6 +131,124 @@ index ee9b4e2..49c7ef7 100644
  };
  
  enum {
+@@ -5446,4 +5449,20 @@ void dp_tx_comp_get_prefetched_params_from_hal_desc(
+ 					void *tx_comp_hal_desc,
+ 					struct dp_tx_desc_s **r_tx_desc);
+ #endif
++
++/**
++ * dp_tx_update_proto_stats() - Update Tx Protocol Statistics
++ * @vdev: DP vdev handle
++ * @nbuf: Network buffer
++ * @ring_id: Hardware ring ID
++ * @level: Tx update level for stats
++ *
++ * 92C has no QCA_DP_PROTOCOL_STATS feature. The 6.6 overlay callers in
++ * dp_tx.c/dp_be_tx.c call this unconditionally, so dp_stats.c provides the
++ * empty fallback that 6.6 uses when the feature is compiled out.
++ *
++ * Return: None
++ */
++void dp_tx_update_proto_stats(struct dp_vdev *vdev, qdf_nbuf_t nbuf,
++			      uint8_t ring_id, uint8_t level);
+ #endif /* _DP_TYPES_H_ */
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_internal.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_internal.h
+index 23efb88..2fd2817 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_internal.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_internal.h
+@@ -1473,6 +1473,9 @@ struct hal_hw_txrx_ops {
+ 	void (*hal_rx_parse_eht_sig_hdr)(struct hal_soc *hal_soc,
+ 					 uint8_t *tlv,
+ 					 void *ppdu_info_handle);
++#ifdef DRIVER_PASSTHRU_MODE
++	uint32_t (*hal_rx_tlv_get_rssi)(uint8_t *buf);
++#endif
+ };
+ 
+ /**
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_rx.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_rx.h
+index 1200ce9..91cfab1 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_rx.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/hal_rx.h
+@@ -3264,4 +3264,17 @@ hal_rx_get_phy_ppdu_id_size(hal_soc_handle_t hal_soc_hdl)
+ 	return hal_soc->ops->hal_rx_get_phy_ppdu_id_size();
+ }
+ 
++#ifdef DRIVER_PASSTHRU_MODE
++static inline
++uint32_t hal_rx_tlv_get_user_rssi(hal_soc_handle_t hal_soc_hdl,
++				  uint8_t *rx_pkt_tlv)
++{
++	struct hal_soc *hal_soc = (struct hal_soc *)hal_soc_hdl;
++
++	if (hal_soc->ops->hal_rx_tlv_get_rssi)
++		return hal_soc->ops->hal_rx_tlv_get_rssi(rx_pkt_tlv);
++
++	return 0;
++}
++#endif
+ #endif /* _HAL_RX_H */
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/kiwi/hal_kiwi.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/kiwi/hal_kiwi.c
+index 474ca7f..968a65e 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/kiwi/hal_kiwi.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hal/wifi3.0/kiwi/hal_kiwi.c
+@@ -2127,6 +2127,9 @@ static void hal_hw_txrx_ops_attach_kiwi(struct hal_soc *hal_soc)
+ 	/* Overwrite the default BE ops */
+ 	hal_soc->ops->hal_get_rx_max_ba_window = hal_get_rx_max_ba_window_kiwi;
+ 	hal_soc->ops->hal_get_reo_qdesc_size = hal_get_reo_qdesc_size_kiwi;
++#ifdef DRIVER_PASSTHRU_MODE
++	hal_soc->ops->hal_rx_tlv_get_rssi = hal_rx_tlv_get_rssi_be;
++#endif
+ 
+ 	/* tx */
+ 	hal_soc->ops->hal_tx_set_dscp_tid_map = hal_tx_set_dscp_tid_map_kiwi;
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_nbuf.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_nbuf.h
+index 9f3f5d0..6ee77fa 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_nbuf.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_nbuf.h
+@@ -5031,6 +5031,11 @@ static inline size_t qdf_nbuf_get_tcp_hdr_len(qdf_nbuf_t nbuf)
+ 	return __qdf_nbuf_get_tcp_hdr_len(nbuf);
+ }
+ 
++static inline void qdf_nbuf_set_mac_header(qdf_nbuf_t nbuf, int offset)
++{
++	__qdf_nbuf_set_mac_header(nbuf, offset);
++}
++
+ static inline bool qdf_nbuf_is_nonlinear(qdf_nbuf_t buf)
+ {
+ 	return __qdf_nbuf_is_nonlinear(buf);
+@@ -5111,6 +5116,14 @@ qdf_nbuf_get_last_frag_list_nbuf(qdf_nbuf_t nbuf)
+ unsigned int qdf_nbuf_update_radiotap(struct mon_rx_status *rx_status,
+ 				      qdf_nbuf_t nbuf, uint32_t headroom_sz);
+ 
++/**
++ * qdf_nbuf_get_radiotap_len() - get radiotap header length
++ * @nbuf: Pointer to nbuf
++ *
++ * Return: radiotap length.
++ */
++uint16_t qdf_nbuf_get_radiotap_len(qdf_nbuf_t nbuf);
++
+ /**
+  * qdf_nbuf_mark_wakeup_frame() - mark wakeup frame.
+  * @buf: Pointer to nbuf
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+index c677b37..56c3706 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+@@ -2666,6 +2666,11 @@ static inline size_t __qdf_nbuf_get_tcp_hdr_len(struct sk_buff *skb)
+ 	return tcp_hdrlen(skb);
+ }
+ 
++static inline void __qdf_nbuf_set_mac_header(struct sk_buff *skb, int offset)
++{
++	skb_set_mac_header(skb, offset);
++}
++
+ /**
+  * __qdf_nbuf_is_nonlinear() - test whether the nbuf is nonlinear or not
+  * @skb: sk buff
 diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h b/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
 index 844676d..8bb2f04 100644
 --- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/inc/wlan_policy_mgr_public_struct.h
@@ -60,6 +261,169 @@ index 844676d..8bb2f04 100644
   * @PM_MAX_NUM_OF_MODE: max value place holder
   */
  enum policy_mgr_con_mode {
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/inc/wlan_dp_txrx.h b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/inc/wlan_dp_txrx.h
+index 9174b8b..d1a55f5 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/inc/wlan_dp_txrx.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/inc/wlan_dp_txrx.h
+@@ -205,6 +205,72 @@ dp_softap_rx_packet_cbk(void *intf_ctx, qdf_nbuf_t rx_buf);
+ QDF_STATUS
+ dp_start_xmit(struct wlan_dp_link *dp_link, qdf_nbuf_t nbuf);
+ 
++#if defined(DRIVER_PASSTHRU_MODE)
++/**
++ * dp_start_xmit_passthru() - Transmit function for passthrough mode
++ * @dp_link: DP link handle
++ * @nbuf: network buffer to transmit
++ *
++ * This function is based on dp_start_xmit() but simplified for
++ * passthrough mode:
++ * - Does not set FLAGS_NOTIFY in qdf_nbuf->cb{}
++ * - Does not get pkt_type and eliminates pkt_type comparison logic
++ * - Uses empty functions for timestamp and connectivity stats
++ * - Uses simplified MAC address retrieval for passthrough mode only
++ * - Does not call dp_get_tx_resource()
++ * - Does not check for qdf_nbuf_ipa_owned_get()
++ * - Does not check for TSO or EAPOL
++ * - Eliminates dp_nbuf_nontso_linearize code block
++ * - Does not call dp_fix_broadcast_eapol()
++ * - Eliminates drop_pkt_accounting section
++ *
++ * Return: QDF_STATUS_SUCCESS on success, QDF_STATUS_E_FAILURE on failure
++ */
++QDF_STATUS dp_start_xmit_passthru(struct wlan_dp_link *dp_link,
++				  qdf_nbuf_t nbuf);
++
++/**
++ * dp_rx_packet_cbk_passthru() - Receive packet handler
++ * @dp_link_context: pointer to DP link context
++ * @rx_buf: pointer to rx qdf_nbuf
++ *
++ * Receive callback registered with data path.  DP will call this to notify
++ * when one or more packets were received for a registered
++ * STA.
++ *
++ * Return: QDF_STATUS_E_FAILURE if any errors encountered,
++ *	   QDF_STATUS_SUCCESS otherwise
++ */
++QDF_STATUS dp_rx_packet_cbk_passthru(void *dp_link_context, qdf_nbuf_t rx_buf);
++
++/**
++ * wlan_dp_rx_deliver_to_stack_passthru() - DP helper function to deliver RX
++ *  pkts to stack.
++ * @dp_intf: pointer to DP interface context
++ * @nbuf: pointer to nbuf
++ *
++ * The function calls the appropriate stack function to push to the stack
++ *
++ * Return: QDF_STATUS_E_FAILURE if any errors encountered,
++ *	   QDF_STATUS_SUCCESS otherwise
++ */
++QDF_STATUS wlan_dp_rx_deliver_to_stack_passthru(struct wlan_dp_intf *dp_intf,
++						qdf_nbuf_t nbuf);
++#else
++static inline
++QDF_STATUS dp_start_xmit_passthru(struct wlan_dp_link *dp_link,
++				  qdf_nbuf_t nbuf)
++{
++	return QDF_STATUS_E_NOSUPPORT;
++}
++
++static inline
++QDF_STATUS dp_rx_packet_cbk_passthru(void *dp_link_context, qdf_nbuf_t rx_buf)
++{
++	return QDF_STATUS_E_NOSUPPORT;
++}
++#endif /* DP_PASSTHRU_MODE */
++
+ /**
+  * dp_tx_timeout() - DP Tx timeout API
+  * @dp_intf: Data path interface pointer
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/inc/wlan_dp_ucfg_api.h b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/inc/wlan_dp_ucfg_api.h
+index 55d5840..af5ccdd 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/inc/wlan_dp_ucfg_api.h
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/inc/wlan_dp_ucfg_api.h
+@@ -464,6 +464,23 @@ QDF_STATUS ucfg_dp_mon_register_txrx_ops(struct wlan_objmgr_vdev *vdev)
+ }
+ #endif
+ 
++#ifdef DRIVER_PASSTHRU_MODE
++/**
++ * ucfg_dp_passthrough_register_txrx_ops() - Register ops for Passthrough
++ *  TX/RX operations
++ * @vdev: vdev mapped to Passthrough mode DP interface
++ *
++ * Return: 0 on success and non zero on failure.
++ */
++QDF_STATUS ucfg_dp_passthrough_register_txrx_ops(struct wlan_objmgr_vdev *vdev);
++#else
++static inline
++QDF_STATUS ucfg_dp_passthrough_register_txrx_ops(struct wlan_objmgr_vdev *vdev)
++{
++	return QDF_STATUS_E_NOSUPPORT;
++}
++#endif
++
+ /**
+  * ucfg_dp_softap_register_txrx_ops() - Register ops for TX/RX operations
+  * @vdev: vdev mapped to SAP mode DP interface
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/src/wlan_dp_ucfg_api.c b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/src/wlan_dp_ucfg_api.c
+index 69bb4ad..8a6a7f6 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/src/wlan_dp_ucfg_api.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/dispatcher/src/wlan_dp_ucfg_api.c
+@@ -1221,6 +1221,41 @@ QDF_STATUS ucfg_dp_sta_register_txrx_ops(struct wlan_objmgr_vdev *vdev)
+ 	return QDF_STATUS_SUCCESS;
+ }
+ 
++#ifdef DRIVER_PASSTHRU_MODE
++QDF_STATUS ucfg_dp_passthrough_register_txrx_ops(struct wlan_objmgr_vdev *vdev)
++{
++	struct ol_txrx_ops txrx_ops;
++	void *soc = cds_get_context(QDF_MODULE_ID_SOC);
++	struct wlan_dp_intf *dp_intf;
++	struct wlan_dp_link *dp_link;
++
++	dp_link = dp_get_vdev_priv_obj(vdev);
++	if (unlikely(!dp_link)) {
++		dp_err("DP link not found");
++		return QDF_STATUS_E_INVAL;
++	}
++
++	dp_intf = dp_link->dp_intf;
++	qdf_mem_zero(&txrx_ops, sizeof(txrx_ops));
++	txrx_ops.rx.rx = dp_rx_packet_cbk_passthru;
++	txrx_ops.vdev_del_notify = wlan_dp_link_cdp_vdev_delete_notification;
++	cdp_vdev_register(soc, dp_link->link_id,
++			  (ol_osif_vdev_handle)dp_link,
++			  &txrx_ops);
++	if (!txrx_ops.tx.tx) {
++		dp_err("vdev register fail");
++		return QDF_STATUS_E_FAILURE;
++	}
++
++	dp_link->cdp_vdev_registered = 1;
++	dp_link->cdp_vdev_deleted = 0;
++	dp_link->destroyed = 0;
++	dp_intf->txrx_ops = txrx_ops;
++
++	return QDF_STATUS_SUCCESS;
++}
++#endif /* DRIVER_PASSTHRU_MODE */
++
+ #ifdef FEATURE_WLAN_TDLS
+ QDF_STATUS ucfg_dp_tdlsta_register_txrx_ops(struct wlan_objmgr_vdev *vdev)
+ {
+@@ -1439,7 +1474,10 @@ QDF_STATUS ucfg_dp_start_xmit(qdf_nbuf_t nbuf, struct wlan_objmgr_vdev *vdev)
+ 	 */
+ 	tx_dp_link = dp_intf->def_link;
+ 	qdf_atomic_inc(&dp_intf->num_active_task);
+-	status = dp_start_xmit(tx_dp_link, nbuf);
++	if (qdf_likely(wlan_vdev_mlme_get_opmode(vdev) != QDF_PASSTHRU_MODE))
++		status = dp_start_xmit(tx_dp_link, nbuf);
++	else
++		status = dp_start_xmit_passthru(tx_dp_link, nbuf);
+ 	qdf_atomic_dec(&dp_intf->num_active_task);
+ 
+ 	return status;
 diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h
 index 8dbed1c..53c2a4d 100644
 --- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_wondertap.h
