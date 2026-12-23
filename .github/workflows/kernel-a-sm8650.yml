@@ -200,6 +200,16 @@ jobs:
             echo "== $f"; modinfo "$f" 2>/dev/null | head -12 || true
           done
 
+      - name: 校验 qca ABI（不阻断，仅报告）
+        if: always()
+        run: |
+          if [ -f dist/kernel-a/qca_cld3_kiwi_v2.ko ]; then
+            KO="$GITHUB_WORKSPACE/dist/kernel-a/qca_cld3_kiwi_v2.ko" \
+            STOCK_ABI="$GITHUB_WORKSPACE/kernel-ci/stock/stock_abi.json" \
+            PROVIDER_SYMVERS="$GITHUB_WORKSPACE/build/modules-a/provider/Module.symvers" \
+              bash kernel-ci/scripts/verify-qca.sh || true
+          fi
+
       - name: 上传 A 产物
         uses: actions/upload-artifact@v7
         with:
@@ -211,5 +221,6 @@ jobs:
             build/a-patch-apply.log
             build/build-a-provider.log
             build/build-a-wonder.log
+            build/build-a-qca.log
           if-no-files-found: error
           retention-days: 90

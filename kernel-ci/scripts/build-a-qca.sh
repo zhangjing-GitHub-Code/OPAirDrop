@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# build-a-qca.sh — 路线 A：Kbuild 外置构建 qcacld-3.0 -> qca_cld3_kiwi_v2.ko
+# 前置：prepare-a.sh 已铺补丁/overlay；step10 已 modules_prepare；provider 已构建
+#       （$WORK/provider/Module.symvers 存在，含 cnss_set_vendor_wonder_priv_data）
+# 可选环境变量：
+#   QCA_COPY_TREE=1        把 vendor/qcom/opensource/wlan 复制到 $WORK/qca/wlan 再构建（默认 1，避免污染源树）
+#   QCA_MODPOST_WARN=1     首跑容忍 undefined（默认 1；改为 0 则 modpost 严格）
+#   QCA_NO_WERROR=1        给 qca 构建加 -Wno-error（默认 0）
+#   QCA_KCFLAGS="..."      额外 KCFLAGS
+set -uo pipefail
+
+DEST="${DEST:?set DEST (tree root)}"
+KERNEL_SRC="${KERNEL_SRC:-$DEST/kernel_platform/msm-kernel}"
+KERNEL_OUT="${KERNEL_OUT:?set KERNEL_OUT}"
+CLANG_BIN="${CLANG_BIN:?set CLANG_BIN}"
+OUT_DIR="${OUT_DIR:-$PWD/dist/kernel-a}"
+WORK="${WORK:-$PWD/build/modules-a}"
+REPORT_DIR="${REPORT_DIR:-$PWD/build}"
+JOBS="${JOBS:-$(nproc)}"
+QCA_COPY_TREE="${QCA_COPY_TREE:-1}"
+QCA_MODPOST_WARN="${QCA_MODPOST_WARN:-1}"
+QCA_NO_WERROR="${QCA_NO_WERROR:-0}"
+QCA_KCFLAGS="${QCA_KCFLAGS:-}"
+mkdir -p "$OUT_DIR" "$WORK" "$REPORT_DIR"
+
+export PATH="$CLANG_BIN:$PATH"
+export TMPDIR="${TMPDIR:-$WORK/tmp}"
+mkdir -p "$TMPDIR"
+
+COMMON_MAKE=(
+    "ARCH=arm64" "LLVM=1" "LLVM_IAS=1"
+    "BRANCH=android14-6.1" "KMI_GENERATION=11"
+    "PAHOLE=$(command -v pahole || true)"
+    "LD=ld.lld"
+)
+
+log() { echo "[build-a-qca] $*"; }
+
+if [ ! -f "$WORK/provider/Module.symvers" ]; then
+    log "ERROR: $WORK/provider/Module.symvers 不存在；请先构建 provider（build-a.sh 的 provider 步骤）"
+    exit 1
+fi
+if [ "$QCA_MODPOST_WARN" = "1" ]; then EXTRA="$EXTRA KBUILD_MODPOST_WARN=1"; else EXTRA="${EXTRA:-}"; fi
+
+if [ "$QCA_COPY_TREE" = "1" ]; then
+    log "copy vendor/qcom/opensource/wlan -> $WORK/qca/wlan（保留 api/cmn symlink）"
+    rm -rf "$WORK/qca/wlan"
+    mkdir -p "$WORK/qca"
+    cp -a "$DEST/vendor/qcom/opensource/wlan" "$WORK/qca/wlan"
+    QROOT="$WORK/qca/wlan"
+else
+    QROOT="$DEST/vendor/qcom/opensource/wlan"
+fi
+
+W="$QROOT/qcacld-3.0"
+KCFLAGS_OPT=""
+[ "$QCA_NO_WERROR" = "1" ] && KCFLAGS_OPT="-Wno-error"
+[ -n "$QCA_KCFLAGS" ] && KCFLAGS_OPT="$KCFLAGS_OPT $QCA_KCFLAGS"
+
+log "== qca (qcacld-3.0) =="
+# shellcheck disable=SC2086
+if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
+    M="$W" \
+    WLAN_ROOT="$W" \
+    WLAN_COMMON_ROOT=cmn \
+    WLAN_COMMON_INC="$W/cmn" \
+    WLAN_FW_API="$QROOT/fw-api" \
+    WLAN_PROFILE=pineapple_gki_kiwi-v2 \
+    MODNAME=qca_cld3_kiwi_v2 \
+    DEVNAME=kiwi_v2 \
+    DYNAMIC_SINGLE_CHIP=kiwi_v2 \
+    MULTI_IF_NAME=kiwi_v2 \
+    WLAN_CTRL_NAME=wlan \
+    DATA_IPA_INC="$DEST/vendor/qcom/opensource/dataipa/drivers/platform/msm/include" \
+    CONFIG_QCA_CLD_WLAN=m \
+    CONFIG_IPA_OUT_OF_TREE=y \
+    CONFIG_DRIVER_PASSTHRU_MODE=y \
+    CONFIG_WONDER_SUPPORT=y \
+    KBUILD_EXTRA_SYMBOLS="$WORK/provider/Module.symvers" \
+    $EXTRA \
+    KCFLAGS="$KCFLAGS_OPT" \
+    -j"$JOBS" modules >"$REPORT_DIR/build-a-qca.log" 2>&1; then
+    cp "$W/qca_cld3_kiwi_v2.ko" "$OUT_DIR/"
+    log "qca OK: $W/qca_cld3_kiwi_v2.ko"
+else
+    log "qca FAIL (see $REPORT_DIR/build-a-qca.log)"
+    exit 1
+fi
+
+log "BUILD_A_QCA_DONE"

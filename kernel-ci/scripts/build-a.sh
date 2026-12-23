@@ -78,7 +78,12 @@ else
     log "wonder FAIL (see build-a-wonder.log)"
 fi
 
-# 3) strip
+# 3) qca（Kbuild 外置；requires provider Module.symvers；首跑容忍 undefined 便于盘点）
+log "== qca =="
+QCA_COPY_TREE="${QCA_COPY_TREE:-1}" QCA_MODPOST_WARN="${QCA_MODPOST_WARN:-1}" \
+    bash "$(dirname "$0")/build-a-qca.sh" || log "qca FAIL (see build-a-qca.log)"
+
+# 4) strip
 for f in "$OUT_DIR"/*.ko; do
     [ -e "$f" ] || continue
     if [ -x "$CLANG_BIN/llvm-strip" ]; then
