@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "wlan_opairshare_stubs_92c.h"
 /* Included by wlan_hdd_wondertap.c; native monitor companion RX prototype. */
 #if defined(DRIVER_PASSTHRU_MODE) && defined(FEATURE_MONITOR_MODE_SUPPORT)
 #include "wlan_opairshare_compat_92c.h"
@@ -657,7 +658,7 @@ static int opairshare_aux_start(struct hdd_context *hdd_ctx,
 	if (ret)
 		goto fail;
 	phase = "dev-open";
-	ret = dev_open(mon->dev, NULL);
+	ret = dev_change_flags(mon->dev, mon->dev->flags | IFF_UP, NULL);
 	if (ret)
 		goto fail;
 	ret = opairshare_aux_rx_probe("after-open", 0);

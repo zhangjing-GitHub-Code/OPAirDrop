@@ -817,7 +817,7 @@ int __wlan_hdd_start_wondertap_intf(struct hdd_context *hdd_ctx,
 				     WLAN_CONTROL_PATH);
 
 	if (!(adapter->dev->flags & IFF_UP))
-		dev_open(adapter->dev, NULL);
+		(void)dev_change_flags(adapter->dev, adapter->dev->flags | IFF_UP, NULL);
 
 	hdd_objmgr_put_vdev_by_user(vdev, WLAN_DP_ID);
 

@@ -468,3 +468,28 @@ index d14b6a5..5e3bacb 100644
 + */
 +qdf_nbuf_t dp_tx_send_passthru(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
 +			       qdf_nbuf_t nbuf);
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
+index e67a097..7265fba 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
+@@ -1874,3 +1874,20 @@ QDF_STATUS dp_rx_packet_cbk(void *dp_link_context,
+ 	return QDF_STATUS_SUCCESS;
+ }
+ 
++
++#if defined(DRIVER_PASSTHRU_MODE)
++/* 92C base-phase passthru stubs (real implementation in #2).  These live in
++ * the OPAirDrop overlay wlan_dp_txrx.c which is not overlaid on 92C; keep the
++ * symbols so the module links, but report NOSUPPORT until then.
++ */
++QDF_STATUS dp_start_xmit_passthru(struct wlan_dp_link *dp_link,
++				  qdf_nbuf_t nbuf)
++{
++	return QDF_STATUS_E_NOSUPPORT;
++}
++
++QDF_STATUS dp_rx_packet_cbk_passthru(void *dp_link_context, qdf_nbuf_t rx_buf)
++{
++	return QDF_STATUS_E_NOSUPPORT;
++}
++#endif

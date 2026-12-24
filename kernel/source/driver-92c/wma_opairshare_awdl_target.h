@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "wlan_opairshare_stubs_92c.h"
 /* Create runs in the ordered bridge worker; stop drains it before delete. */
 #include <linux/etherdevice.h>
 #include <linux/jiffies.h>

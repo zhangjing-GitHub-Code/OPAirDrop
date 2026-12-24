@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "wlan_opairshare_stubs_92c.h"
 /* Included only by wma_data.c, after the native wma_tx_packet definition. */
 #ifdef DRIVER_PASSTHRU_MODE
 /* Defined in wlan_hdd_wondertap.c and already consumed by the vdev-start hook

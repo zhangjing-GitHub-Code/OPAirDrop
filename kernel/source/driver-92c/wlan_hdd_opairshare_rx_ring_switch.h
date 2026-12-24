@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#include "wlan_opairshare_stubs_92c.h"
 #include "wlan_opairshare_compat_92c.h"
 /* Included after auxiliary-route state in wlan_hdd_opairshare_aux_rx.h. */
 static unsigned int passthru_awdl_rx_ring_select;

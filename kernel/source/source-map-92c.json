@@ -78,5 +78,8 @@
   "kernel/driver-92c/wma_opairshare_awdl_target.h": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_target.h",
     "sha256": "86dd4f848a25c669a31177f1e561de06e4f78c3ce50611189a23cbf73af57ff7"
+  },
+  "kernel/driver-92c/wlan_opairshare_stubs_92c.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_opairshare_stubs_92c.h"
   }
 }
