@@ -8,7 +8,7 @@
     "role": "wonder public API + QDF aliases; new file, upstream has no such header. Included by wlan_hdd_wondertap.h and dp_tx.c",
     "sha256": "2b8dde5f7c7d2710fe5c5831c5e22c4a908548b165772653fbcf68b7371c547d"
   },
-  "kernel/driver/wlan_hdd_opairshare_aux_rx.h": {
+  "kernel/driver-92c/wlan_hdd_opairshare_aux_rx.h": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_aux_rx.h",
     "sha256": "8c43da816a63358ed4771eccdb4c54f5e1b673aab44b639c5e3465ab3a6ce791"
   },
@@ -20,15 +20,15 @@
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_opairshare_pas_pause.h",
     "sha256": "8482a03b4c656a680a55c996f86498799cfa5d2e4f5835aa87453213670004bc"
   },
-  "kernel/driver/wlan_hdd_opairshare_rx_order.h": {
+  "kernel/driver-92c/wlan_hdd_opairshare_rx_order.h": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_rx_order.h",
     "sha256": "3cfd92213245aa6365e3d696f7939edd05dc5efcd25c701e7570c5d4cd7cb5fe"
   },
-  "kernel/driver/wlan_hdd_opairshare_rx_ring_switch.h": {
+  "kernel/driver-92c/wlan_hdd_opairshare_rx_ring_switch.h": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_rx_ring_switch.h",
     "sha256": "205b687d73a1c57a7c9550d407651385bb46c783c5b6d711cb2ddedfe3fd7702"
   },
-  "kernel/driver/wlan_hdd_wondertap.c": {
+  "kernel/driver-92c/wlan_hdd_wondertap.c": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wondertap.c",
     "sha256": "6915cbf0adc65d45754cd6a7fce36b9e729ec666655f6ed3ceac941bb1e61fc0"
   },
@@ -75,5 +75,8 @@
   "kernel/driver/wma_opairshare_pas_mgmt.h": {
     "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_pas_mgmt.h",
     "sha256": "86863eac3c65fda5553f04b68953bea41ca19668e7e1beb470fddd21b96afc5e"
+  },
+  "kernel/driver-92c/wlan_opairshare_compat_92c.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_opairshare_compat_92c.h"
   }
 }

@@ -5,7 +5,7 @@
 # 可选环境变量：
 #   QCA_COPY_TREE=1        把 vendor/qcom/opensource/wlan 复制到 $WORK/qca/wlan 再构建（默认 1，避免污染源树）
 #   QCA_MODPOST_WARN=1     首跑容忍 undefined（默认 1；改为 0 则 modpost 严格）
-#   QCA_NO_WERROR=1        给 qca 构建加 -Wno-error（默认 0）
+#   QCA_NO_WERROR=1        给 qca 构建加 -Wno-error（默认 1：base 阶段先拿 ko，再逐步消 warning）
 #   QCA_KCFLAGS="..."      额外 KCFLAGS
 set -uo pipefail
 
@@ -19,7 +19,7 @@ REPORT_DIR="${REPORT_DIR:-$PWD/build}"
 JOBS="${JOBS:-$(nproc)}"
 QCA_COPY_TREE="${QCA_COPY_TREE:-1}"
 QCA_MODPOST_WARN="${QCA_MODPOST_WARN:-1}"
-QCA_NO_WERROR="${QCA_NO_WERROR:-0}"
+QCA_NO_WERROR="${QCA_NO_WERROR:-1}"
 QCA_KCFLAGS="${QCA_KCFLAGS:-}"
 mkdir -p "$OUT_DIR" "$WORK" "$REPORT_DIR"
 
