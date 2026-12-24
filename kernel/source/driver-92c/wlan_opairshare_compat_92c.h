@@ -87,7 +87,7 @@ policy_mgr_opairshare_sta_scan_freq_allowed(struct wlan_objmgr_psoc *psoc,
 #endif
 
 static inline QDF_STATUS
-wlan_vdev_mgr_set_param_bssid(void *vdev, void *bssid)
+wlan_vdev_mgr_set_param_bssid(void *vdev, const void *bssid)
 {
 	return QDF_STATUS_SUCCESS;
 }
