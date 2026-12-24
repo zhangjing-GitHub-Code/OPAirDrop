@@ -83,6 +83,8 @@ if [ ! -d "$IPA_INC" ]; then
 fi
 
 log "== qca (qcacld-3.0) =="
+# 注意：92C Kbuild 的 FTM 对象条件用裸变量 QCA_WIFI_FTM_NL80211（非 CONFIG_），
+# 故下面同时传裸变量；注释不得写在 make 的反斜杠续行参数之间（会截断调用）。
 # shellcheck disable=SC2086
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     M="$W" \
@@ -120,7 +122,6 @@ if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     CONFIG_WLAN_DP_LOCAL_PKT_CAPTURE=y \
     CONFIG_QCA_WIFI_FTM=y \
     CONFIG_QCA_WIFI_FTM_NL80211=y \
-    # 92C Kbuild 的 FTM 对象条件用裸变量 QCA_WIFI_FTM_NL80211（非 CONFIG_）
     QCA_WIFI_FTM_NL80211=y \
     KBUILD_EXTRA_SYMBOLS="$WORK/provider/Module.symvers" \
     $EXTRA \
