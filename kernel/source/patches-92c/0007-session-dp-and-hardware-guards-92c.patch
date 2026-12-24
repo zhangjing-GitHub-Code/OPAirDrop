@@ -437,3 +437,34 @@ index 8dbed1c..53c2a4d 100644
  };
  
  /**
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.c
+index 8e66138..63f07de 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.c
+@@ -8072,3 +8072,12 @@ bool dp_tx_multipass_process(struct dp_soc *soc, struct dp_vdev *vdev,
+ 	return true;
+ }
+ #endif /* QCA_MULTIPASS_SUPPORT */
++
++/* 92C base-phase passthru TX stub: drop-through (return nbuf). Real passthru
++ * TX (raw frame descriptors) is deferred to #2 / arming-test follow-up.
++ */
++qdf_nbuf_t dp_tx_send_passthru(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
++			       qdf_nbuf_t nbuf)
++{
++	return nbuf;
++}
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.h
+index d14b6a5..5e3bacb 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_tx.h
+@@ -2211,3 +2211,9 @@ QDF_STATUS dp_tx_latency_stats_register_cb(struct cdp_soc_t *handle,
+ 					   cdp_tx_latency_cb cb);
+ #endif
+ #endif
++
++/* 92C base-phase: minimal passthru TX path (real implementation in #2).
++ * Called from dp_vdev_fetch_tx_handler() for wlan_op_mode_passthru vdevs.
++ */
++qdf_nbuf_t dp_tx_send_passthru(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
++			       qdf_nbuf_t nbuf);
