@@ -70,4 +70,46 @@ policy_mgr_opairshare_sta_scan_freq_allowed(struct wlan_objmgr_psoc *psoc,
 	return true;
 }
 
+/* ---- 6.6-only HDD/helper APIs used by wlan_hdd_wondertap.c (base stubs) ---- */
+#include "wlan_cm_roam_public_struct.h"
+
+#ifndef WIFI_POWER_EVENT_WAKELOCK_PASSTHRU
+#define WIFI_POWER_EVENT_WAKELOCK_PASSTHRU 0
+#endif
+#ifndef RSO_PASSTHRU_SET_CHANNEL
+#define RSO_PASSTHRU_SET_CHANNEL RSO_CHANNEL_SWITCH
+#endif
+#ifndef hdd_hold_rtnl_lock
+#define hdd_hold_rtnl_lock() rtnl_lock()
+#endif
+#ifndef hdd_release_rtnl_lock
+#define hdd_release_rtnl_lock() rtnl_unlock()
+#endif
+
+static inline QDF_STATUS
+wlan_vdev_mgr_set_param_bssid(void *vdev, void *bssid)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline QDF_STATUS
+sme_create_pe_session(void *mac, void *mac_addr, uint8_t vdev_id, uint8_t mode)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline QDF_STATUS
+sme_delete_pe_session(void *mac, uint8_t vdev_id, uint8_t mode)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline bool
+policy_mgr_is_chan_change_allowed_for_passthru(void *psoc, uint8_t vdev_id,
+					       uint32_t freq, uint32_t bw)
+{
+	return true;
+}
+
+
 #endif /* _WLAN_OPAIRSHARE_COMPAT_92C_H */

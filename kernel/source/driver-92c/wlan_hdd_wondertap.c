@@ -302,8 +302,7 @@ __wlan_hdd_set_wondertap_channel(struct hdd_context *hdd_ctx,
 	     __wlan_hdd_convert_wt_bandwidth_to_phy_ch_width(params->bandwidth);
 	if (ch_width == CH_WIDTH_INVALID)
 		return QDF_STATUS_E_INVAL;
-	ret = hdd_validate_channel_and_bandwidth(adapter, params->freq,
-						 0, ch_width);
+	ret = hdd_validate_channel_and_bandwidth(adapter, params->freq, ch_width);
 	if (ret)
 		return QDF_STATUS_E_INVAL;
 	ret = opairshare_pas_rx_fixed_channel(adapter->deflink->vdev_id,
@@ -721,9 +720,7 @@ int __wlan_hdd_start_wondertap_intf(struct hdd_context *hdd_ctx,
 			      params->mgmt_retry_limit,
 			      WMI_VDEV_CUSTOM_SW_RETRY_TYPE_NONAGGR);
 
-	policy_mgr_incr_active_session(hdd_ctx->psoc, QDF_PASSTHRU_MODE,
-				       adapter->deflink->vdev_id,
-				       true);
+	policy_mgr_incr_active_session(hdd_ctx->psoc, QDF_PASSTHRU_MODE, adapter->deflink->vdev_id);
 	session_added = true;
 
 	status = ucfg_dp_passthrough_register_txrx_ops(vdev);
