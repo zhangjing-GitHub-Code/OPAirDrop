@@ -54,8 +54,16 @@ else
 fi
 
 W="$QROOT/qcacld-3.0"
-KCFLAGS_OPT=""
-[ "$QCA_NO_WERROR" = "1" ] && KCFLAGS_OPT="-Wno-error"
+# 92C stock/Bazel 构建等价的外部模块构建配置：
+# * -D__ANDROID_COMMON_KERNEL__：92C qdf/linux/src/i_qdf_mem.h 只有在
+#   __ANDROID_COMMON_KERNEL__ + MSM_PLATFORM 同时成立时才 include
+#   <linux/qcom-iommu-util.h>（QCOM_IOMMU_MAPPING_CONF_* / qcom_iommu_* 声明）
+# * -DCFG80211_SINGLE_NETDEV_MULTI_LINK_SUPPORT：92C 的 wlan_cfg80211.h 用该宏
+#   选择 4 参 cfg80211_ch_switch_notify(dev, chandef, link_id, punct_bitmap)，
+#   该宏在 Bazel 构建里由 config_to_feature.h 提供
+# * -I$W：wma.h 用 "api/fw/wmi.h" 引用 qcacld-3.0/api -> ../fw-api 符号链接
+KCFLAGS_OPT="-D__ANDROID_COMMON_KERNEL__ -DCFG80211_SINGLE_NETDEV_MULTI_LINK_SUPPORT -DCFG80211_RU_PUNCT_NOTIFY -I$W"
+[ "$QCA_NO_WERROR" = "1" ] && KCFLAGS_OPT="$KCFLAGS_OPT -Wno-error"
 [ -n "$QCA_KCFLAGS" ] && KCFLAGS_OPT="$KCFLAGS_OPT $QCA_KCFLAGS"
 
 # 92C qcacld-3.0/Kbuild 的外部模块契约：
