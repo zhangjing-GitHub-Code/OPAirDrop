@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "wlan_opairshare_stubs_92c.h"
+#include "wlan_opairshare_compat_92c.h"
 /* Create runs in the ordered bridge worker; stop drains it before delete. */
 #include <linux/etherdevice.h>
 #include <linux/jiffies.h>
@@ -754,7 +755,7 @@ static int opairshare_target_enable_set(const char *value, const struct kernel_p
 	return 0;
 }
 static const struct kernel_param_ops opairshare_target_enable_ops = {
-	.set = opairshare_target_enable_set, .get = param_get_bool,
+	.set = opairshare_target_enable_set, .get = opairshare_param_get_bool,
 };
 module_param_cb(passthru_awdl_target_enable, &opairshare_target_enable_ops, &passthru_awdl_target_enable, 0644);
 

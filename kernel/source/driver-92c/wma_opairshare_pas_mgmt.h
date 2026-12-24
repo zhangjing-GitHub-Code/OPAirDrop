@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "wlan_opairshare_stubs_92c.h"
+#include "wlan_opairshare_compat_92c.h"
 /* Included only by wma_data.c, after the native wma_tx_packet definition. */
 #ifdef DRIVER_PASSTHRU_MODE
 /* Defined in wlan_hdd_wondertap.c and already consumed by the vdev-start hook
@@ -635,7 +636,7 @@ static int opairshare_coex_modem_active_set(const char *value,
 
 static const struct kernel_param_ops opairshare_coex_modem_active_ops = {
 	.set = opairshare_coex_modem_active_set,
-	.get = param_get_bool,
+	.get = opairshare_param_get_bool,
 };
 module_param_cb(passthru_coex_modem_active, &opairshare_coex_modem_active_ops,
 		&passthru_coex_modem_active, 0644);

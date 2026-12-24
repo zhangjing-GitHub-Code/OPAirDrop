@@ -17,6 +17,7 @@
 
 #include <qdf_types.h>
 #include <qdf_status.h>
+#include <linux/moduleparam.h>
 #include <wlan_objmgr_psoc_obj.h>
 #include "wlan_hdd_main.h"
 #include "wlan_policy_mgr_public_struct.h"
@@ -111,5 +112,16 @@ policy_mgr_is_chan_change_allowed_for_passthru(void *psoc, uint8_t vdev_id,
 	return true;
 }
 
+
+
+/*
+ * param_get_bool() is not exported by the 92C kernel (absent from stock
+ * imports / __versions). Provide an equivalent getter for kernel_param_ops.
+ */
+static inline int opairshare_param_get_bool(char *buffer,
+					    const struct kernel_param *kp)
+{
+	return snprintf(buffer, PAGE_SIZE, "%d\n", *(bool *)kp->arg);
+}
 
 #endif /* _WLAN_OPAIRSHARE_COMPAT_92C_H */
