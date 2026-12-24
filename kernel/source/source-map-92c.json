@@ -1,0 +1,79 @@
+{
+  "kernel/driver/dp_opairshare_rx_audit.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qca-wifi-host-cmn/dp/wifi3.0/monitor/1.0/dp_opairshare_rx_audit.h",
+    "sha256": "56fd9382a31392ac2345d27b6f36b55dbef904c81652e488e970a40eaf7bd5be"
+  },
+  "kernel/driver/qdf_wondertap.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/inc/qdf_wondertap.h",
+    "role": "wonder public API + QDF aliases; new file, upstream has no such header. Included by wlan_hdd_wondertap.h and dp_tx.c",
+    "sha256": "2b8dde5f7c7d2710fe5c5831c5e22c4a908548b165772653fbcf68b7371c547d"
+  },
+  "kernel/driver/wlan_hdd_opairshare_aux_rx.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_aux_rx.h",
+    "sha256": "8c43da816a63358ed4771eccdb4c54f5e1b673aab44b639c5e3465ab3a6ce791"
+  },
+  "kernel/driver/wlan_hdd_opairshare_awdl_rx_dedup.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_awdl_rx_dedup.h",
+    "sha256": "7306506ed6b631ccf67f6d8d63fae77153fe9e298f50495ee4e8241f90c8fc60"
+  },
+  "kernel/driver/wlan_hdd_opairshare_pas_pause.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_opairshare_pas_pause.h",
+    "sha256": "8482a03b4c656a680a55c996f86498799cfa5d2e4f5835aa87453213670004bc"
+  },
+  "kernel/driver/wlan_hdd_opairshare_rx_order.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_rx_order.h",
+    "sha256": "3cfd92213245aa6365e3d696f7939edd05dc5efcd25c701e7570c5d4cd7cb5fe"
+  },
+  "kernel/driver/wlan_hdd_opairshare_rx_ring_switch.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_opairshare_rx_ring_switch.h",
+    "sha256": "205b687d73a1c57a7c9550d407651385bb46c783c5b6d711cb2ddedfe3fd7702"
+  },
+  "kernel/driver/wlan_hdd_wondertap.c": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wondertap.c",
+    "sha256": "6915cbf0adc65d45754cd6a7fce36b9e729ec666655f6ed3ceac941bb1e61fc0"
+  },
+  "kernel/driver/wlan_policy_mgr_opairshare_sta_coexist.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/components/cmn_services/policy_mgr/src/wlan_policy_mgr_opairshare_sta_coexist.h",
+    "sha256": "b8dc9527604e198a07b15113a0f4cee5f668fc941a9c290a3f654b48b3075fd9"
+  },
+  "kernel/driver/wma_opairshare_awdl_ba.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_ba.h",
+    "sha256": "c318ea7ca9fae946cbb0cb0c0e00954b190f93883ab5c1d1753afea2c00808da"
+  },
+  "kernel/driver/wma_opairshare_awdl_rx_mac_filter.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_rx_mac_filter.h",
+    "sha256": "76a5ee473cb436a8123c83ae1b600bd5483a28af645bdaf7bfb7dd22ea6d47ad"
+  },
+  "kernel/driver/wma_opairshare_awdl_sequence.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_sequence.h",
+    "sha256": "4042b719c82ff6183bc826b3c884a9d3430b18dd5b6f0061d4d5e24b0d113a91"
+  },
+  "kernel/driver/wma_opairshare_awdl_target.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_target.h",
+    "sha256": "86dd4f848a25c669a31177f1e561de06e4f78c3ce50611189a23cbf73af57ff7"
+  },
+  "kernel/driver/wma_opairshare_awdl_trace.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_awdl_trace.h",
+    "sha256": "9c1817d0e96d2b996627f00b2d1635d8ff7a7867f6830c0090f5abfbbe612f4b"
+  },
+  "kernel/driver/wma_opairshare_channel_state.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_channel_state.h",
+    "sha256": "59b35fb12f7f494828b8a3e38e8bda25035fbdc3ee2faedc4dbfb0f340796ebf"
+  },
+  "kernel/driver/wma_opairshare_flow_control.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_flow_control.h",
+    "sha256": "5b80bc625cbd6a948af5036376f745ca23dbea675e8de00b28f5116af4a16a43"
+  },
+  "kernel/driver/wma_opairshare_metrics.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_metrics.h",
+    "sha256": "707db7b3f0c66e56cdd8d780793fee547784d7924ed8ea949acf6170f26bbde9"
+  },
+  "kernel/driver/wma_opairshare_native_rx_work.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_native_rx_work.h",
+    "sha256": "ae46145ea5eee77125a8eec368ee13c0cdc5a4bd0e331cb1252f6476346a6a5b"
+  },
+  "kernel/driver/wma_opairshare_pas_mgmt.h": {
+    "kernel_path": "vendor/qcom/opensource/wlan/qcacld-3.0/core/wma/src/wma_opairshare_pas_mgmt.h",
+    "sha256": "86863eac3c65fda5553f04b68953bea41ca19668e7e1beb470fddd21b96afc5e"
+  }
+}

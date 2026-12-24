@@ -101,6 +101,11 @@ python3 - "$SRC" "$DEST" "$REPORT" <<'PY'
 import json, os, shutil, sys
 src, tree, report = sys.argv[1:4]
 mapping = json.load(open(os.path.join(src, 'source-map.json')))
+# A 线（92C）使用显式清单：只铺 92C 不存在的新文件；92C 已有的文件全部走
+# patches-92c 补丁，不再整文件覆盖（避免 6.6 头/源覆盖 92C）。
+mp92 = os.path.join(src, 'source-map-92c.json')
+if os.path.exists(mp92):
+    mapping = json.load(open(mp92))
 copied = skipped = missing = 0
 lines = []
 for key, entry in mapping.items():
