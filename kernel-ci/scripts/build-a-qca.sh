@@ -33,6 +33,10 @@ COMMON_MAKE=(
     "PAHOLE=$(command -v pahole || true)"
     "LD=ld.lld"
 )
+# CI 里用 ccache 包住 clang；本地无 ccache 时自动跳过（不改变行为）
+if command -v ccache >/dev/null 2>&1; then
+    COMMON_MAKE+=("CC=ccache clang" "HOSTCC=ccache clang")
+fi
 
 log() { echo "[build-a-qca] $*"; }
 

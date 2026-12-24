@@ -80,6 +80,14 @@ jobs:
       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build-kernel'))
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+      CCACHE_MAXSIZE: 2G
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,7 +105,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev libdw-dev \
-            python3 cpio rsync pahole zlib1g-dev git curl ca-certificates
+            python3 cpio rsync pahole zlib1g-dev git curl ca-certificates ccache
           pahole --version
 
       - name: 缓存 clang 工具链
@@ -106,6 +114,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/clang-${{ env.CLANG_DIR }}
           key: clang-${{ env.CLANG_DIR }}-${{ env.CLANG_REF }}-v1
+
+      - name: 缓存 ccache
+        id: ccache-cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-kernel-a-${{ runner.os }}-${{ hashFiles('kernel-ci/scripts/build-a-qca.sh','kernel-ci/scripts/build-a.sh','kernel/source/**','.github/workflows/kernel-a-sm8650.yml') }}
+          restore-keys: |
+            ccache-kernel-a-${{ runner.os }}-
+
+      - name: ccache 统计（构建前）
+        run: |
+          ccache -s || true
+          ccache -z || true
 
       - name: 下载 Android clang
         if: steps.clang-cache.outputs.cache-hit != 'true'
@@ -176,6 +198,7 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
             olddefconfig
           make -C "$K" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" \
+            CC="ccache clang" HOSTCC="ccache clang" \
             BRANCH=android14-6.1 KMI_GENERATION=11 modules_prepare
           echo "generated release: $(cat "$O/include/config/kernel.release")"
 
@@ -189,6 +212,10 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/dist/kernel-a
           WORK: ${{ github.workspace }}/build/modules-a
           REPORT_DIR: ${{ github.workspace }}/build
+
+      - name: ccache 统计（构建后）
+        if: always()
+        run: ccache -s || true
 
       - name: 产物清单
         run: |
