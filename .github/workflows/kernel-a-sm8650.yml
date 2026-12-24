@@ -126,7 +126,8 @@ jobs:
 
       - name: ccache 统计（构建前）
         run: |
-          ccache -s || true
+          mkdir -p build
+          ccache -s | tee build/ccache-before.txt || true
           ccache -z || true
 
       - name: 下载 Android clang
@@ -215,7 +216,9 @@ jobs:
 
       - name: ccache 统计（构建后）
         if: always()
-        run: ccache -s || true
+        run: |
+          mkdir -p build
+          ccache -s | tee build/ccache-after.txt || true
 
       - name: 产物清单
         run: |
@@ -249,5 +252,7 @@ jobs:
             build/build-a-provider.log
             build/build-a-wonder.log
             build/build-a-qca.log
+            build/ccache-before.txt
+            build/ccache-after.txt
           if-no-files-found: error
           retention-days: 90
