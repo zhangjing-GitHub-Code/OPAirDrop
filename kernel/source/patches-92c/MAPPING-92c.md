@@ -69,4 +69,5 @@ A 线清单：`kernel/source/source-map-92c.json`（prepare-a.sh 只按它铺新
 - `kernel/driver/agg-core.h`、`collect-core.h`：host-test helper，已内联进 bridge，跳过。
 
 ## D. PR #6 吸收
-- `dp_mon_filter.c` 的 `TARGET_TYPE_PEACH` 判断放行 `PEACH||KIWI`（92C stock 已有 `TARGET_TYPE_KIWI`）→ 作为 patches-92c hunk。
+- 核对（2026-12-26）：92C stock `dp_mon_filter.c` 唯一的 `TARGET_TYPE_PEACH` 在 `dp_mon_filter_adjust()` 的 switch 中，且与 `TARGET_TYPE_KIWI` 同组（stock 已含 KIWI）；PR #6 的 PEACH→PEACH||KIWI 改的是 6.6 overlay 的 opairshare 专属门（overlay `dp_mon_filter.c` L458/L512），92C stock 无该代码，base 阶段 opairshare aux-monitor 也未移植（stub 关闭）。
+- 结论：#1 无可落 hunk；若 #2 移植该段 opairshare 门，按 `PEACH||KIWI` 落补丁。
