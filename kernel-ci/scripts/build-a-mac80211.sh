@@ -55,6 +55,25 @@ done
 KCF="-I$W -I$DEST/kernel_platform/common/include"
 
 log "== mac80211 =="
+# $KERNEL_OUT/Module.symvers（gen-symvers 生成）已含 stock vendor_exports 里的 mac80211 导出，
+# 编译 mac80211 时 modpost 会把它们当作 vmlinux 已导出 → "exported twice"。
+# 构建期间临时过滤掉 mac80211 自身的导出符号，结束后恢复（wonder/qca 仍需要这些 CRC）。
+KS="$KERNEL_OUT/Module.symvers"
+KS_BAK="$W/Module.symvers.kernel-bak"
+if [ -f "$KS" ]; then
+    cp "$KS" "$KS_BAK"
+    python3 - "$KS" "$REPO_ROOT/kernel-ci/stock/mac80211_abi.json" <<'PYF'
+import json, sys
+ks, abi = sys.argv[1], sys.argv[2]
+exports = set(json.load(open(abi)).get('exports') or [])
+lines = open(ks, errors='replace').read().splitlines(True)
+keep = [l for l in lines if len(l.split()) < 2 or l.split()[1] not in exports]
+open(ks, 'w', errors='replace').writelines(keep)
+print('[build-a-mac80211] filtered %d kernel-symvers lines (mac80211 exports=%d)' % (len(lines) - len(keep), len(exports)))
+PYF
+    restore_ks() { [ -f "$KS_BAK" ] && cp "$KS_BAK" "$KS"; }
+    trap restore_ks EXIT
+fi
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     M="$W" "${CFG[@]}" \
     KBUILD_MODPOST_WARN=1 \
