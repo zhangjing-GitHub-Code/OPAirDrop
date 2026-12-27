@@ -5,7 +5,9 @@
 #       内核已 olddefconfig + modules_prepare（$KERNEL_OUT）。
 # 说明：mac80211 是 in-tree 模块，这里按外置 M= 构建其目录副本；
 #       CONFIG_MAC80211* 从 $KERNEL_OUT/.config 取，保证对象集与 stock 配置一致；
-#       链接用 $KERNEL_OUT/Module.symvers（设备 stock ABI CRC），使 __versions 与 stock 对齐。
+#       外置 modpost 会自动读取 $KERNEL_OUT/Module.symvers（设备 stock ABI CRC），
+#       该文件已含 vendor_exports（mac80211/cfg80211 导出），因此**不要**把它放进
+#       KBUILD_EXTRA_SYMBOLS（会重复导出 → modpost exported twice）。
 set -uo pipefail
 
 DEST="${DEST:?set DEST (tree root)}"
@@ -56,7 +58,6 @@ log "== mac80211 =="
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     M="$W" "${CFG[@]}" \
     KBUILD_MODPOST_WARN=1 \
-    KBUILD_EXTRA_SYMBOLS="$KERNEL_OUT/Module.symvers" \
     KCFLAGS="$KCF" -j"$JOBS" modules >"$REPORT_DIR/build-a-mac80211.log" 2>&1; then
     cp "$W/mac80211.ko" "$OUT_DIR/"
     log "mac80211 OK: $W/mac80211.ko"
