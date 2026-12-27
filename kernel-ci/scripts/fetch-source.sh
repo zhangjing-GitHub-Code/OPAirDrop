@@ -142,7 +142,7 @@ fi
 if has common; then
     fetch_one android_kernel_common_oneplus_sm8650 "$COMMON_DEST" "$COMMON_SHA" || exit 1
     git -C "$COMMON_DEST" sparse-checkout init --cone 2>/dev/null || true
-    git -C "$COMMON_DEST" sparse-checkout set arch/arm64/configs include scripts 2>/dev/null || true
+    git -C "$COMMON_DEST" sparse-checkout set arch/arm64/configs include scripts net/mac80211 2>/dev/null || true
     checkout_one android_kernel_common_oneplus_sm8650 "$COMMON_DEST" || exit 1
 fi
 

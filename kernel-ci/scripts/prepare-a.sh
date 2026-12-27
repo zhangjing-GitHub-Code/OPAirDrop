@@ -23,7 +23,7 @@
 #   0009  92C 的 oplus_modules_variant.bzl 已是 pineapple/gki
 #   0011  目标是 sun_gki_peach-v2_defconfig；92C 用 pineapple_gki_kiwi-v2_defconfig，
 #         PASSTHRU/WONDER 由 config fragment 提供
-#   0012  保留 stock mac80211，0012 留作备选（待真机验证）
+#   0012  纳入 #1（mac80211 kvcalloc->kvfree cvars；root=kernel_platform/common，自建 mac80211.ko）
 #   0007-session-dp-candidate  废弃候选
 #
 # 容错：补丁失败只记录、不中止（后续 qca 编译会依赖，先记录）。
@@ -68,9 +68,6 @@ for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
         0011-*)
             record "skip  $base (92C target is pineapple_gki_kiwi-v2_defconfig; PASSTHRU/WONDER set by config fragment)"
             skipped=$((skipped + 1)); continue ;;
-        0012-*)
-            record "skip  $base (keep stock mac80211; 0012 kept as fallback)"
-            skipped=$((skipped + 1)); continue ;;
     esac
     # 92C rebased replacement: one file per number, same numbering.
     rebased=""
@@ -83,8 +80,9 @@ for patch in "$PATCH_DIR"/[0-9][0-9][0-9][0-9]-*.patch; do
         base=$(basename "$patch")
     fi
     case "$base" in
-        0004-*|0012-*) root="$DEST/kernel_platform/msm-kernel" ;;
-        *)             root="$DEST" ;;
+        0004-*) root="$DEST/kernel_platform/msm-kernel" ;;
+        0012-*) root="$DEST/kernel_platform/common" ;;
+        *)      root="$DEST" ;;
     esac
     if ( cd "$root" && git apply --whitespace=nowarn "$patch" ) >>"$REPORT_DIR/a-patch-apply.log" 2>&1; then
         record "ok    $base  (root=${root#$DEST/})"

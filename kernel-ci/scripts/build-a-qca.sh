@@ -82,6 +82,12 @@ if [ ! -d "$IPA_INC" ]; then
     exit 1
 fi
 
+QCA_EXTRA_SYMVERS="$WORK/provider/Module.symvers"
+# 自建 mac80211 的导出符号 CRC 必须与 stock 对齐；把其 Module.symvers 一并交给 qca，避免与 wonder 的 CRC 视图不一致
+if [ -f "$WORK/mac80211/Module.symvers" ]; then
+    QCA_EXTRA_SYMVERS="$QCA_EXTRA_SYMVERS $WORK/mac80211/Module.symvers"
+fi
+
 log "== qca (qcacld-3.0) =="
 # 注意：92C Kbuild 的 FTM 对象条件用裸变量 QCA_WIFI_FTM_NL80211（非 CONFIG_），
 # 故下面同时传裸变量；注释不得写在 make 的反斜杠续行参数之间（会截断调用）。
@@ -123,7 +129,7 @@ if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" \
     CONFIG_QCA_WIFI_FTM=y \
     CONFIG_QCA_WIFI_FTM_NL80211=y \
     QCA_WIFI_FTM_NL80211=y \
-    KBUILD_EXTRA_SYMBOLS="$WORK/provider/Module.symvers" \
+    KBUILD_EXTRA_SYMBOLS="$QCA_EXTRA_SYMVERS" \
     $EXTRA \
     KCFLAGS="$KCFLAGS_OPT" \
     -j"$JOBS" modules >"$REPORT_DIR/build-a-qca.log" 2>&1; then

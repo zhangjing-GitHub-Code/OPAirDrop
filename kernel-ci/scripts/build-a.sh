@@ -37,6 +37,16 @@ fi
 
 log() { echo "[build-a] $*"; }
 
+# 0) mac80211（92C common 树，patches-92c/0012 已由 prepare-a 打入；先建，供 wonder/qca 对齐 CRC）
+log "== mac80211 =="
+if [ -f "$DEST/kernel_platform/common/net/mac80211/tx.c" ]; then
+    DEST="$DEST" KERNEL_SRC="$KERNEL_SRC" KERNEL_OUT="$KERNEL_OUT" \
+    CLANG_BIN="$CLANG_BIN" OUT_DIR="$OUT_DIR" WORK="$WORK" REPORT_DIR="$REPORT_DIR" JOBS="$JOBS" \
+        bash "$(dirname "$0")/build-a-mac80211.sh" || log "mac80211 FAIL (see build-a-mac80211.log)"
+else
+    log "mac80211 SKIP (net/mac80211 not fetched; check fetch-source sparse)"
+fi
+
 # 1) provider（最小：只依赖内核头）
 log "== provider =="
 rm -rf "$WORK/provider"
@@ -73,8 +83,12 @@ ccflags-y += -I$(src)/include -I$(src)
 MK
 # wonder 的配置（Kconfig.wonder 不参与外置模块构建，用 ccflags 显式打开）
 WONDER_CFG="-DCONFIG_WONDER_SUPPORT -DCONFIG_WONDER_SYNA_SUPPORT -DCONFIG_WONDER_RX_FILTER_SUPPORT"
+MAC_SYMVERS=""
+[ -f "$WORK/mac80211/Module.symvers" ] && MAC_SYMVERS="$WORK/mac80211/Module.symvers"
+WONDER_EXTRA_SYMVERS="$KERNEL_OUT/Module.symvers${MAC_SYMVERS:+ $MAC_SYMVERS}"
 if make -C "$KERNEL_SRC" O="$KERNEL_OUT" "${COMMON_MAKE[@]}" M="$WORK/wonder" \
     KBUILD_MODPOST_WARN=1 \
+    KBUILD_EXTRA_SYMBOLS="$WONDER_EXTRA_SYMVERS" \
     KCFLAGS="$WONDER_CFG" -j"$JOBS" modules >"$REPORT_DIR/build-a-wonder.log" 2>&1; then
     cp "$WORK/wonder/wonder.ko" "$OUT_DIR/"
     log "wonder OK"

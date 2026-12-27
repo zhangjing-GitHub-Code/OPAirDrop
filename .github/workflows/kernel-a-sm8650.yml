@@ -203,7 +203,7 @@ jobs:
             BRANCH=android14-6.1 KMI_GENERATION=11 modules_prepare
           echo "generated release: $(cat "$O/include/config/kernel.release")"
 
-      - name: 构建 wonder + provider
+      - name: 构建 mac80211 + wonder + provider + qca
         run: bash kernel-ci/scripts/build-a.sh
         env:
           DEST: ${{ github.workspace }}/src/a
@@ -240,6 +240,17 @@ jobs:
               bash kernel-ci/scripts/verify-qca.sh || true
           fi
 
+      - name: 校验 mac80211 ABI（不阻断，仅报告）
+        if: always()
+        run: |
+          if [ -f dist/kernel-a/mac80211.ko ]; then
+            KO="$GITHUB_WORKSPACE/dist/kernel-a/mac80211.ko" \
+            MAC_ABI="$GITHUB_WORKSPACE/kernel-ci/stock/mac80211_abi.json" \
+            STOCK_ABI="$GITHUB_WORKSPACE/kernel-ci/stock/stock_abi.json" \
+            MAC_SYMVERS="$GITHUB_WORKSPACE/build/modules-a/mac80211/Module.symvers" \
+              bash kernel-ci/scripts/verify-mac80211.sh || true
+          fi
+
       - name: 上传 A 产物
         uses: actions/upload-artifact@v7
         with:
@@ -252,6 +263,8 @@ jobs:
             build/build-a-provider.log
             build/build-a-wonder.log
             build/build-a-qca.log
+            build/build-a-mac80211.log
+            build/mac80211-verify.txt
             build/ccache-before.txt
             build/ccache-after.txt
           if-no-files-found: error
